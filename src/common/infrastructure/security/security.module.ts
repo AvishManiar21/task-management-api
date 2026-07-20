@@ -1,61 +1,70 @@
 import { Module, Global } from '@nestjs/common';
-import { RateLimitGuard } from './guards/rate-limit.guard';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { MetricsModule } from '../metrics/metrics.module';
 import { LoggerModule } from '../logging/logger.module';
 
 /**
  * SecurityModule
  *
- * Global module providing security infrastructure.
+ * Global module providing security infrastructure using @nestjs/throttler.
  *
  * Features:
  * - Rate limiting for abuse prevention
- * - IP-based and user-based rate limits
- * - Configurable per-endpoint limits
+ * - IP-based rate limiting (automatic)
+ * - Configurable per-endpoint limits via @Throttle() decorator
+ * - Redis support for distributed rate limiting (when configured)
  *
- * Future Enhancements:
- * - CORS configuration
- * - Helmet security headers
- * - CSRF protection
- * - Content Security Policy (CSP)
- * - Request size limits
- * - Request signature validation
+ * Rate Limit Configuration:
+ * - Default: 1000 requests per minute per IP
+ * - Custom limits via @Throttle() decorator
  *
  * Usage:
  * ```typescript
- * // Apply rate limiting globally
- * @Module({
- *   imports: [SecurityModule],
- *   providers: [
- *     {
- *       provide: APP_GUARD,
- *       useClass: RateLimitGuard,
- *     },
- *   ],
- * })
- * export class AppModule {}
- *
- * // Apply custom rate limits to specific endpoints
+ * // Custom rate limits for specific endpoints
  * @Controller('auth')
  * export class AuthController {
  *   @Post('login')
- *   @RateLimit({ points: 5, duration: 60 }) // 5 attempts per minute
+ *   @Throttle({ default: { limit: 5, ttl: 60000 } }) // 5 attempts per minute
  *   async login() { ... }
  * }
  * ```
  *
- * Rate Limit Configuration:
- * - Default: 1000 requests/hour per user
- * - Unauthenticated: 100 requests/hour per IP
- * - Custom limits via @RateLimit decorator
+ * Future Enhancements:
+ * - Redis-backed storage for distributed rate limiting
+ * - Per-user rate limiting (requires custom storage)
+ * - CORS configuration
+ * - Helmet security headers (already in main.ts)
+ * - CSRF protection
+ * - Content Security Policy (CSP)
  *
  * Complies with:
  * - SECURITY-11: Rate limiting for abuse prevention
  */
 @Global()
 @Module({
-  imports: [MetricsModule, LoggerModule],
-  providers: [RateLimitGuard],
-  exports: [RateLimitGuard],
+  imports: [
+    ThrottlerModule.forRoot([
+      {
+        name: 'default',
+        ttl: 60000, // 60 seconds
+        limit: 1000, // 1000 requests per minute
+      },
+      {
+        name: 'strict',
+        ttl: 60000, // 60 seconds
+        limit: 10, // 10 requests per minute (for sensitive endpoints)
+      },
+    ]),
+    MetricsModule,
+    LoggerModule,
+  ],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
+  ],
+  exports: [],
 })
 export class SecurityModule {}

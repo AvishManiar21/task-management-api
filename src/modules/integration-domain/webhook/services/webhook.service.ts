@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { createHmac, randomBytes } from 'crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import axios, { AxiosError } from 'axios';
 import { LoggerService } from '@common/infrastructure/logging/logger.service';
 import { WebhookSubscription } from '../webhook-subscription.entity';
@@ -473,6 +473,7 @@ export class WebhookService {
    * Verify a webhook signature
    *
    * Used for testing or webhook endpoint validation
+   * Uses timing-safe comparison to prevent timing attacks
    *
    * @param payload - Payload that was signed
    * @param signature - Signature to verify (without 'sha256=' prefix)
@@ -481,6 +482,16 @@ export class WebhookService {
    */
   verifySignature(payload: Record<string, any>, signature: string, secret: string): boolean {
     const expectedSignature = this.signPayload(payload, secret);
-    return signature === expectedSignature;
+
+    // Timing-safe comparison to prevent timing attacks
+    const sigBuffer = Buffer.from(signature, 'hex');
+    const expectedBuffer = Buffer.from(expectedSignature, 'hex');
+
+    // Ensure both buffers have the same length before comparing
+    if (sigBuffer.length !== expectedBuffer.length) {
+      return false;
+    }
+
+    return timingSafeEqual(sigBuffer, expectedBuffer);
   }
 }
