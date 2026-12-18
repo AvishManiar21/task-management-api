@@ -71,6 +71,6 @@ export class RolePermission {
   /**
    * Permission assignment timestamp
    */
-  @CreateDateColumn({ name: 'created_at' })
+  @CreateDateColumn({ name: 'assigned_at' })
   createdAt: Date;
 }
