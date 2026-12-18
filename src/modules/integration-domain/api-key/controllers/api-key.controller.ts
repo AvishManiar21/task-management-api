@@ -49,7 +49,7 @@ import { CurrentUser } from '../../../user-domain/decorators/current-user.decora
  * @tag API Keys
  */
 @ApiTags('API Keys')
-@Controller('api/v1/api-keys')
+@Controller('api-keys')
 @ApiBearerAuth()
 export class ApiKeyController {
   constructor(private readonly apiKeyService: ApiKeyService) {}

@@ -49,7 +49,7 @@ import { CurrentUser } from '../../../user-domain/decorators/current-user.decora
  * @tag Webhooks
  */
 @ApiTags('Webhooks')
-@Controller('api/v1/webhooks')
+@Controller('webhooks')
 @ApiBearerAuth()
 export class WebhookController {
   constructor(private readonly webhookService: WebhookService) {}

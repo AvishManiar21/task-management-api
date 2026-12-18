@@ -1,4 +1,4 @@
-import { Controller, Get, Header } from '@nestjs/common';
+import { Controller, Get, Header, VERSION_NEUTRAL } from '@nestjs/common';
 import { MetricsService } from './metrics.service';
 import { Public } from '@modules/user-domain/decorators/public.decorator';
 
@@ -45,7 +45,7 @@ import { Public } from '@modules/user-domain/decorators/public.decorator';
  * Complies with:
  * - RESILIENCY-05: Monitoring and alerting (Prometheus integration)
  */
-@Controller('metrics')
+@Controller({ path: 'metrics', version: VERSION_NEUTRAL })
 export class MetricsController {
   constructor(private readonly metricsService: MetricsService) {}
 

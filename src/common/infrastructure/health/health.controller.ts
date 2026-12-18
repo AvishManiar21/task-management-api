@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, HttpStatus } from '@nestjs/common';
+import { Controller, Get, HttpCode, HttpStatus, VERSION_NEUTRAL } from '@nestjs/common';
 import { HealthCheckService, HealthCheckResult, HealthStatus } from './health-check.service';
 import { CacheService } from '../cache/cache.service';
 import { Public } from '@modules/user-domain/decorators/public.decorator';
@@ -48,7 +48,7 @@ import { Public } from '@modules/user-domain/decorators/public.decorator';
  * - US-062: Health and Readiness Endpoints
  * - RESILIENCY-06: Kubernetes health checks
  */
-@Controller()
+@Controller({ version: VERSION_NEUTRAL })
 export class HealthController {
   // Cache deep health check for 10 seconds to avoid overwhelming dependencies
   private deepHealthCache: { result: HealthCheckResult; timestamp: number } | null = null;

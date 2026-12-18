@@ -43,7 +43,7 @@ import { Priority } from '../../enums/priority.enum';
  * @tag Tasks
  */
 @ApiTags('Tasks')
-@Controller('api/v1/tasks')
+@Controller('tasks')
 @ApiBearerAuth()
 export class TaskController {
   constructor(private readonly taskService: TaskService) {}

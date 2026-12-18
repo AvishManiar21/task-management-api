@@ -100,6 +100,49 @@ export class UserController {
   }
 
   /**
+   * Create new team
+   *
+   * Requires 'team:create' permission.
+   *
+   * @param dto - Team creation data
+   * @param currentUser - Authenticated user with permission
+   * @returns Created team
+   * @see US-046 (Assign User to Team)
+   */
+  @Post('teams')
+  @UseGuards(AuthGuard, PermissionsGuard)
+  @Permissions('team:create')
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Create team', description: 'Create new team (requires permission)' })
+  @ApiResponse({ status: 201, description: 'Team created successfully' })
+  @ApiResponse({ status: 403, description: 'Forbidden - requires team:create permission' })
+  @ApiResponse({ status: 409, description: 'Team name already exists' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  async createTeam(@Body() dto: CreateTeamDto, @CurrentUser() currentUser: User): Promise<any> {
+    const team = await this.teamService.createTeam(dto, currentUser.id);
+    return team;
+  }
+
+  /**
+   * Get all teams
+   *
+   * Requires authentication.
+   *
+   * @returns Array of teams
+   */
+  @Get('teams')
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get all teams', description: 'Get list of all teams' })
+  @ApiResponse({ status: 200, description: 'Teams list' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  async getAllTeams(): Promise<any> {
+    const teams = await this.teamService.getAllTeams();
+    return teams;
+  }
+
+  /**
    * Get user by ID
    *
    * Requires authentication. Users can view any profile (functional requirement for task assignment).
@@ -366,48 +409,5 @@ export class UserController {
   async getUserRoles(@Param('id', ParseUUIDPipe) id: string): Promise<any> {
     const roles = await this.roleService.getUserRoles(id);
     return roles;
-  }
-
-  /**
-   * Create new team
-   *
-   * Requires 'team:create' permission.
-   *
-   * @param dto - Team creation data
-   * @param currentUser - Authenticated user with permission
-   * @returns Created team
-   * @see US-046 (Assign User to Team)
-   */
-  @Post('teams')
-  @UseGuards(AuthGuard, PermissionsGuard)
-  @Permissions('team:create')
-  @ApiBearerAuth()
-  @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Create team', description: 'Create new team (requires permission)' })
-  @ApiResponse({ status: 201, description: 'Team created successfully' })
-  @ApiResponse({ status: 403, description: 'Forbidden - requires team:create permission' })
-  @ApiResponse({ status: 409, description: 'Team name already exists' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async createTeam(@Body() dto: CreateTeamDto, @CurrentUser() currentUser: User): Promise<any> {
-    const team = await this.teamService.createTeam(dto, currentUser.id);
-    return team;
-  }
-
-  /**
-   * Get all teams
-   *
-   * Requires authentication.
-   *
-   * @returns Array of teams
-   */
-  @Get('teams')
-  @UseGuards(AuthGuard)
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Get all teams', description: 'Get list of all teams' })
-  @ApiResponse({ status: 200, description: 'Teams list' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async getAllTeams(): Promise<any> {
-    const teams = await this.teamService.getAllTeams();
-    return teams;
   }
 }

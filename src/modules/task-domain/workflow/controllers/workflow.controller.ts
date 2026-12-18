@@ -30,7 +30,7 @@ import { CurrentUser } from '../../../user-domain/decorators/current-user.decora
  * @tag Workflows
  */
 @ApiTags('Workflows')
-@Controller('api/v1/workflows')
+@Controller('workflows')
 @ApiBearerAuth()
 export class WorkflowController {
   constructor(private readonly workflowService: WorkflowService) {}
