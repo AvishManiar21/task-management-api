@@ -12,6 +12,7 @@ import {
   UseGuards,
   ParseIntPipe,
   DefaultValuePipe,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -30,6 +31,7 @@ import {
   WebhookDeliveryResponseDto,
 } from '../dto';
 import { plainToInstance } from 'class-transformer';
+import { Permissions } from '@modules/user-domain/decorators/permissions.decorator';
 import { CurrentUser } from '../../../user-domain/decorators/current-user.decorator';
 
 /**
@@ -49,6 +51,7 @@ import { CurrentUser } from '../../../user-domain/decorators/current-user.decora
  * @tag Webhooks
  */
 @ApiTags('Webhooks')
+@Permissions('webhook:manage')
 @Controller('webhooks')
 @ApiBearerAuth()
 export class WebhookController {
@@ -109,8 +112,11 @@ export class WebhookController {
     type: WebhookSubscriptionResponseDto,
   })
   @ApiResponse({ status: 404, description: 'Webhook subscription not found' })
-  async getSubscription(@Param('id') id: string): Promise<WebhookSubscriptionResponseDto> {
-    const subscription = await this.webhookService.getSubscription(id);
+  async getSubscription(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: any,
+  ): Promise<WebhookSubscriptionResponseDto> {
+    const subscription = await this.webhookService.getSubscription(id, user.id);
 
     return plainToInstance(WebhookSubscriptionResponseDto, subscription, {
       excludeExtraneousValues: true,
@@ -130,7 +136,7 @@ export class WebhookController {
   })
   @ApiResponse({ status: 404, description: 'Webhook subscription not found' })
   async updateSubscription(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() updateDto: UpdateWebhookSubscriptionDto,
     @CurrentUser() user: any,
   ): Promise<WebhookSubscriptionResponseDto> {
@@ -153,7 +159,7 @@ export class WebhookController {
     description: 'Webhook subscription deleted successfully',
   })
   @ApiResponse({ status: 404, description: 'Webhook subscription not found' })
-  async deleteSubscription(@Param('id') id: string, @CurrentUser() user: any): Promise<void> {
+  async deleteSubscription(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: any): Promise<void> {
     await this.webhookService.deleteSubscription(id, user.id);
   }
 
@@ -170,7 +176,7 @@ export class WebhookController {
   })
   @ApiResponse({ status: 404, description: 'Webhook subscription not found' })
   async regenerateSecret(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: any,
   ): Promise<WebhookCreatedResponseDto> {
     const subscription = await this.webhookService.regenerateSecret(id, user.id);
@@ -199,13 +205,14 @@ export class WebhookController {
     type: [WebhookDeliveryResponseDto],
   })
   async getDeliveryHistory(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Query('limit', new DefaultValuePipe(50), ParseIntPipe) limit: number,
+    @CurrentUser() user: any,
   ): Promise<WebhookDeliveryResponseDto[]> {
     // Validate limit
     const validLimit = Math.min(Math.max(limit, 1), 100);
 
-    const deliveries = await this.webhookService.getDeliveryHistory(id, validLimit);
+    const deliveries = await this.webhookService.getDeliveryHistory(id, user.id, validLimit);
 
     return deliveries.map((delivery) =>
       plainToInstance(WebhookDeliveryResponseDto, delivery, {
@@ -226,8 +233,11 @@ export class WebhookController {
     type: WebhookDeliveryResponseDto,
   })
   @ApiResponse({ status: 404, description: 'Webhook delivery not found' })
-  async getDelivery(@Param('id') id: string): Promise<WebhookDeliveryResponseDto> {
-    const delivery = await this.webhookService.getDelivery(id);
+  async getDelivery(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: any,
+  ): Promise<WebhookDeliveryResponseDto> {
+    const delivery = await this.webhookService.getDelivery(id, user.id);
 
     return plainToInstance(WebhookDeliveryResponseDto, delivery, {
       excludeExtraneousValues: true,

@@ -5,6 +5,7 @@ import { LoggerService } from '@common/infrastructure/logging/logger.service';
 import { IntegrationEvent } from '../integration-event.entity';
 import { WebhookService } from '../../webhook/services/webhook.service';
 import { EventType } from '../../enums/event-type.enum';
+import { AuthorizationService } from '@modules/user-domain/authorization/authorization.service';
 
 /**
  * EventPublisherService
@@ -64,6 +65,7 @@ export class EventPublisherService {
     @InjectRepository(IntegrationEvent)
     private readonly eventRepo: Repository<IntegrationEvent>,
     private readonly webhookService: WebhookService,
+    private readonly authorizationService: AuthorizationService,
   ) {
     this.logger.setContext('EventPublisherService');
   }
@@ -172,9 +174,14 @@ export class EventPublisherService {
       count: subscriptions.length,
     });
 
-    // Send webhook to each subscription
+    // Send webhook to each subscription whose owner may read the entity
+    const readPermission = `${event.entityType}:read`;
     for (const subscription of subscriptions) {
       try {
+        if (!(await this.authorizationService.hasPermission(subscription.createdBy, readPermission))) {
+          continue;
+        }
+
         // Prepare webhook payload
         const webhookPayload = {
           event: event.eventType,
@@ -323,7 +330,7 @@ export class EventPublisherService {
     });
 
     // Find subscription
-    const subscription = await this.webhookService.getSubscription(subscriptionId);
+    const subscription = await this.webhookService.findSubscriptionById(subscriptionId);
     if (!subscription) {
       throw new Error(`Webhook subscription ${subscriptionId} not found`);
     }
