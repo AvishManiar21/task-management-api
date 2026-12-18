@@ -1,3 +1,4 @@
+import { ToBoolean } from '@common/validation/to-boolean.decorator';
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -145,6 +146,7 @@ export class CreateTaskDto {
     default: false,
   })
   @IsOptional()
+  @ToBoolean()
   @IsBoolean()
   isRecurring?: boolean;
 

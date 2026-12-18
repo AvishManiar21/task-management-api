@@ -58,7 +58,7 @@ export class TaskHistory {
   /**
    * Type of change
    */
-  @Column({ type: 'enum', enum: ChangeType })
+  @Column({ type: 'enum', enum: ChangeType, name: 'change_type' })
   @Index()
   changeType: ChangeType;
 

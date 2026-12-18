@@ -1,4 +1,5 @@
 import { Injectable, ConflictException, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
+import { In } from 'typeorm';
 import { RoleRepository } from './role.repository';
 import { PermissionRepository } from './permission.repository';
 import { UserRoleRepository } from './user-role.repository';
@@ -150,6 +151,8 @@ export class RoleService {
       throw new BadRequestException(`Cannot use system role name: ${name}`);
     }
 
+    await this.assertPermissionsExist(permissionIds);
+
     const role = await this.txManager.run(async (em) => {
       // Create role
       const newRole = em.create(Role, {
@@ -195,6 +198,9 @@ export class RoleService {
       throw new ForbiddenException(`Cannot delete system role: ${role.name}`);
     }
 
+    // Capture holders before the delete cascades their user_roles rows away
+    const holders = await this.userRoleRepo.findByRoleId(roleId);
+
     await this.txManager.run(async (em) => {
       // Delete role-permission assignments (cascade)
       await this.rolePermissionRepo.deleteByRoleId(roleId);
@@ -205,6 +211,11 @@ export class RoleService {
       // Delete role
       await em.delete(Role, { id: roleId });
     });
+
+    // Former holders must not keep the role's permissions via the cache
+    for (const holder of holders) {
+      await this.authorizationService.invalidatePermissionCache(holder.userId);
+    }
 
     this.logger.log('Custom role deleted successfully', { roleId, roleName: role.name });
   }
@@ -223,6 +234,8 @@ export class RoleService {
     if (!role) {
       throw new NotFoundException(`Role ${roleId} not found`);
     }
+
+    await this.assertPermissionsExist(permissionIds);
 
     // Filter out permissions that are already assigned (idempotent)
     const newPermissions = [];
@@ -306,6 +319,25 @@ export class RoleService {
    */
   async getCustomRoles(): Promise<Role[]> {
     return await this.roleRepo.findCustomRoles();
+  }
+
+  /**
+   * Reject unknown permission IDs with a 404 instead of a foreign-key error.
+   *
+   * @param permissionIds - Permission IDs to check
+   * @throws NotFoundException listing the IDs that do not exist
+   */
+  private async assertPermissionsExist(permissionIds: string[]): Promise<void> {
+    if (permissionIds.length === 0) {
+      return;
+    }
+    const unique = [...new Set(permissionIds)];
+    const found = await this.permissionRepo.find({ where: { id: In(unique) } });
+    const foundIds = new Set(found.map((p) => p.id));
+    const missing = unique.filter((id) => !foundIds.has(id));
+    if (missing.length > 0) {
+      throw new NotFoundException(`Permissions not found: ${missing.join(', ')}`);
+    }
   }
 
   /**

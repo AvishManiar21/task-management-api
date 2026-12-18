@@ -1,6 +1,10 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { HttpModule } from '@nestjs/axios';
+import { UserDomainModule } from '../user-domain/user-domain.module';
+import { API_KEY_VALIDATOR } from '../user-domain/guards/api-key-validator';
+import { TaskWebhookListener } from './event/listeners/task-webhook.listener';
+import { WebhookRetryScheduler } from './webhook/services/webhook-retry.scheduler';
 
 // Entities
 import { WebhookSubscription } from './webhook/webhook-subscription.entity';
@@ -55,6 +59,7 @@ import { ApiKeyController } from './api-key/controllers/api-key.controller';
  */
 @Module({
   imports: [
+    UserDomainModule, // AuthorizationService for API key permission checks
     // TypeORM entities
     TypeOrmModule.forFeature([
       WebhookSubscription,
@@ -65,7 +70,7 @@ import { ApiKeyController } from './api-key/controllers/api-key.controller';
     // HTTP module for webhook delivery
     HttpModule.register({
       timeout: 30000, // 30 seconds
-      maxRedirects: 5,
+      maxRedirects: 0,
     }),
   ],
   controllers: [
@@ -76,6 +81,10 @@ import { ApiKeyController } from './api-key/controllers/api-key.controller';
     WebhookService,
     ApiKeyService,
     EventPublisherService,
+    TaskWebhookListener,
+    WebhookRetryScheduler,
+    // AuthGuard resolves API keys through this token
+    { provide: API_KEY_VALIDATOR, useExisting: ApiKeyService },
   ],
   exports: [
     WebhookService,

@@ -3,8 +3,13 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
   Logger,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { AuthorizationService } from '../../../user-domain/authorization/authorization.service';
+import { UserService } from '../../../user-domain/user/user.service';
+import { TaskActor, TaskEvent, TaskEventName } from '../task-events';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, FindOptionsWhere, Not, IsNull } from 'typeorm';
 import { Task } from '../task.entity';
@@ -51,6 +56,9 @@ export class TaskService {
     private readonly taskTemplateRepository: Repository<TaskTemplate>,
     @InjectRepository(TaskHistory)
     private readonly taskHistoryRepository: Repository<TaskHistory>,
+    private readonly authorizationService: AuthorizationService,
+    private readonly userService: UserService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   /**
@@ -134,6 +142,10 @@ export class TaskService {
       throw new BadRequestException('Cannot have more than 50 tags');
     }
 
+    if (createTaskDto.assigneeId) {
+      await this.assertAssignable(createTaskDto.assigneeId);
+    }
+
     // Create task entity
     const task = this.taskRepository.create({
       title: createTaskDto.title,
@@ -169,6 +181,10 @@ export class TaskService {
     );
 
     this.logger.log(`Task created: ${savedTask.id}`);
+    this.emit(TaskEventName.CREATED, savedTask, userId);
+    if (savedTask.assigneeId) {
+      this.emit(TaskEventName.ASSIGNED, savedTask, userId);
+    }
     return savedTask;
   }
 
@@ -309,11 +325,13 @@ export class TaskService {
    * @param userId - User making the update
    * @returns Updated task
    */
-  async update(id: string, updateTaskDto: UpdateTaskDto, userId: string): Promise<Task> {
+  async update(id: string, updateTaskDto: UpdateTaskDto, actor: TaskActor): Promise<Task> {
     this.logger.log(`Updating task: ${id}`);
+    const userId = actor.id;
 
     // Load existing task
     const task = await this.findOne(id);
+    await this.assertCanModify(task, actor, 'edit');
 
     // Optimistic locking check
     if (task.version !== updateTaskDto.version) {
@@ -342,6 +360,9 @@ export class TaskService {
     }
 
     if (updateTaskDto.assigneeId !== undefined && updateTaskDto.assigneeId !== task.assigneeId) {
+      if (updateTaskDto.assigneeId) {
+        await this.assertAssignable(updateTaskDto.assigneeId);
+      }
       changes.push({ field: 'assigneeId', oldValue: task.assigneeId, newValue: updateTaskDto.assigneeId });
       task.assigneeId = updateTaskDto.assigneeId;
     }
@@ -400,6 +421,12 @@ export class TaskService {
     }
 
     this.logger.log(`Task updated: ${savedTask.id}, changes: ${changes.length}`);
+    if (changes.length > 0) {
+      this.emit(TaskEventName.UPDATED, savedTask, userId, { changedFields: changes.map((c) => c.field) });
+    }
+    if (changes.some((c) => c.field === 'assigneeId') && savedTask.assigneeId) {
+      this.emit(TaskEventName.ASSIGNED, savedTask, userId);
+    }
     return savedTask;
   }
 
@@ -411,7 +438,8 @@ export class TaskService {
    * @param userId - User making the transition
    * @returns Updated task
    */
-  async transition(id: string, transitionDto: TransitionTaskDto, userId: string): Promise<Task> {
+  async transition(id: string, transitionDto: TransitionTaskDto, actor: TaskActor): Promise<Task> {
+    const userId = actor.id;
     this.logger.log(`Transitioning task ${id} to state ${transitionDto.toStateId}`);
 
     // Load task with workflow
@@ -423,6 +451,8 @@ export class TaskService {
     if (!task) {
       throw new NotFoundException(`Task ${id} not found`);
     }
+
+    await this.assertCanModify(task, actor, 'edit');
 
     // Optimistic locking check
     if (task.version !== transitionDto.version) {
@@ -455,7 +485,8 @@ export class TaskService {
     task.updatedBy = userId;
 
     // If transitioning to terminal state, mark as completed
-    if (targetState.isTerminal && !task.completedAt) {
+    const completesNow = targetState.isTerminal && !task.completedAt;
+    if (completesNow) {
       task.completedAt = new Date();
     }
 
@@ -473,6 +504,14 @@ export class TaskService {
     );
 
     this.logger.log(`Task transitioned: ${savedTask.id}`);
+    this.emit(TaskEventName.STATE_CHANGED, savedTask, userId, {
+      fromStateId: oldStateId,
+      toStateId: transitionDto.toStateId,
+      toStateName: targetState.name,
+    });
+    if (completesNow) {
+      this.emit(TaskEventName.COMPLETED, savedTask, userId);
+    }
     return savedTask;
   }
 
@@ -482,8 +521,10 @@ export class TaskService {
    * @param id - Task ID
    * @param userId - User deleting the task
    */
-  async remove(id: string, userId: string): Promise<void> {
+  async remove(id: string, actor: TaskActor): Promise<void> {
+    const userId = actor.id;
     const task = await this.findOne(id);
+    await this.assertCanModify(task, actor, 'delete');
 
     // Soft delete
     await this.taskRepository.softDelete(id);
@@ -499,6 +540,75 @@ export class TaskService {
     );
 
     this.logger.log(`Task soft-deleted: ${id}`);
+
+    this.emit(TaskEventName.DELETED, task, userId);
+  }
+
+  /**
+   * Task access rule.
+   *
+   * - edit / transition: creator, assignee, a TEAM_LEAD on the creator's or
+   *   assignee's team, or an admin
+   * - delete: creator or an admin
+   *
+   * @throws ForbiddenException when the actor may not modify the task
+   */
+  async assertCanModify(task: Task, actor: TaskActor, action: 'edit' | 'delete'): Promise<void> {
+    if (actor.isM2M) {
+      return;
+    }
+    if (task.creatorId === actor.id) {
+      return;
+    }
+    if (await this.authorizationService.isAdmin(actor.id)) {
+      return;
+    }
+
+    if (action === 'edit') {
+      if (task.assigneeId && task.assigneeId === actor.id) {
+        return;
+      }
+      if (actor.teamId && (await this.authorizationService.getUserRoleNames(actor.id)).includes('TEAM_LEAD')) {
+        const involved = [task.creatorId, task.assigneeId].filter((id): id is string => !!id);
+        for (const userId of involved) {
+          const user = await this.userService.getUserById(userId).catch(() => null);
+          if (user?.teamId === actor.teamId) {
+            return;
+          }
+        }
+      }
+      throw new ForbiddenException('Only the creator, the assignee, their team lead or an admin can change this task');
+    }
+
+    throw new ForbiddenException('Only the creator or an admin can delete this task');
+  }
+
+  /**
+   * Reject assignees that do not exist or cannot take tasks.
+   */
+  private async assertAssignable(assigneeId: string): Promise<void> {
+    const assignee = await this.userService.getUserById(assigneeId).catch(() => null);
+    if (!assignee || !assignee.isActive || assignee.deletedAt) {
+      throw new BadRequestException(`Assignee ${assigneeId} does not exist or is not active`);
+    }
+  }
+
+  /**
+   * Publish a domain event; webhooks and notifications listen for these.
+   */
+  private emit(name: TaskEventName, task: Task, actorId: string, details: Record<string, any> = {}): void {
+    const event: TaskEvent = {
+      taskId: task.id,
+      title: task.title,
+      creatorId: task.creatorId,
+      assigneeId: task.assigneeId ?? null,
+      workflowId: task.workflowId,
+      currentStateId: task.currentStateId,
+      priority: task.priority,
+      actorId,
+      details,
+    };
+    this.eventEmitter.emit(name, event);
   }
 
   /**

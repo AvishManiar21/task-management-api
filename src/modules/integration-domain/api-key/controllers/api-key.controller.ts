@@ -9,6 +9,11 @@ import {
   HttpCode,
   HttpStatus,
   UseGuards,
+  ParseUUIDPipe,
+  ParseIntPipe,
+  ForbiddenException,
+  BadRequestException,
+  Req,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -25,6 +30,7 @@ import {
   ApiKeyCreatedResponseDto,
 } from '../dto';
 import { plainToInstance } from 'class-transformer';
+import { Permissions } from '@modules/user-domain/decorators/permissions.decorator';
 import { CurrentUser } from '../../../user-domain/decorators/current-user.decorator';
 
 /**
@@ -49,7 +55,8 @@ import { CurrentUser } from '../../../user-domain/decorators/current-user.decora
  * @tag API Keys
  */
 @ApiTags('API Keys')
-@Controller('api/v1/api-keys')
+@Permissions('api_key:manage')
+@Controller('api-keys')
 @ApiBearerAuth()
 export class ApiKeyController {
   constructor(private readonly apiKeyService: ApiKeyService) {}
@@ -68,7 +75,9 @@ export class ApiKeyController {
   async createApiKey(
     @Body() createDto: CreateApiKeyDto,
     @CurrentUser() user: any,
+    @Req() request: any,
   ): Promise<ApiKeyCreatedResponseDto> {
+    ApiKeyController.rejectApiKeyCaller(request);
     const { plainKey, apiKey } = await this.apiKeyService.createApiKey(createDto, user.id);
 
     // Return response with plain key (only time it's shown)
@@ -112,8 +121,11 @@ export class ApiKeyController {
     type: ApiKeyResponseDto,
   })
   @ApiResponse({ status: 404, description: 'API key not found' })
-  async getApiKey(@Param('id') id: string): Promise<ApiKeyResponseDto> {
-    const apiKey = await this.apiKeyService.getApiKey(id);
+  async getApiKey(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: any,
+  ): Promise<ApiKeyResponseDto> {
+    const apiKey = await this.apiKeyService.getApiKey(id, user.id);
 
     return plainToInstance(ApiKeyResponseDto, apiKey, {
       excludeExtraneousValues: true,
@@ -133,10 +145,12 @@ export class ApiKeyController {
   })
   @ApiResponse({ status: 404, description: 'API key not found' })
   async updateApiKey(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() updateDto: UpdateApiKeyDto,
     @CurrentUser() user: any,
+    @Req() request: any,
   ): Promise<ApiKeyResponseDto> {
+    ApiKeyController.rejectApiKeyCaller(request);
     const apiKey = await this.apiKeyService.updateApiKey(id, updateDto, user.id);
 
     return plainToInstance(ApiKeyResponseDto, apiKey, {
@@ -156,7 +170,7 @@ export class ApiKeyController {
     description: 'API key revoked successfully',
   })
   @ApiResponse({ status: 404, description: 'API key not found' })
-  async revokeApiKey(@Param('id') id: string, @CurrentUser() user: any): Promise<void> {
+  async revokeApiKey(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: any): Promise<void> {
     await this.apiKeyService.revokeApiKey(id, user.id);
   }
 
@@ -172,7 +186,7 @@ export class ApiKeyController {
     description: 'API key deleted successfully',
   })
   @ApiResponse({ status: 404, description: 'API key not found' })
-  async deleteApiKey(@Param('id') id: string, @CurrentUser() user: any): Promise<void> {
+  async deleteApiKey(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: any): Promise<void> {
     await this.apiKeyService.deleteApiKey(id, user.id);
   }
 
@@ -187,9 +201,11 @@ export class ApiKeyController {
     description: 'Expiring API keys retrieved successfully',
     type: [ApiKeyResponseDto],
   })
-  async getExpiringKeys(@Param('days') days: string): Promise<ApiKeyResponseDto[]> {
-    const daysNumber = parseInt(days, 10) || 30;
-    const apiKeys = await this.apiKeyService.findExpiringKeys(daysNumber);
+  async getExpiringKeys(
+    @Param('days', ParseIntPipe) days: number,
+    @CurrentUser() user: any,
+  ): Promise<ApiKeyResponseDto[]> {
+    const apiKeys = await this.apiKeyService.findExpiringKeys(user.id, ApiKeyController.dayRange(days));
 
     return apiKeys.map((key) =>
       plainToInstance(ApiKeyResponseDto, key, {
@@ -209,14 +225,30 @@ export class ApiKeyController {
     description: 'Unused API keys retrieved successfully',
     type: [ApiKeyResponseDto],
   })
-  async getUnusedKeys(@Param('days') days: string): Promise<ApiKeyResponseDto[]> {
-    const daysNumber = parseInt(days, 10) || 90;
-    const apiKeys = await this.apiKeyService.findUnusedKeys(daysNumber);
+  async getUnusedKeys(
+    @Param('days', ParseIntPipe) days: number,
+    @CurrentUser() user: any,
+  ): Promise<ApiKeyResponseDto[]> {
+    const apiKeys = await this.apiKeyService.findUnusedKeys(user.id, ApiKeyController.dayRange(days));
 
     return apiKeys.map((key) =>
       plainToInstance(ApiKeyResponseDto, key, {
         excludeExtraneousValues: true,
       }),
     );
+  }
+
+  /** Keys are managed with a user token only, so a key can never mint or widen another key. */
+  private static rejectApiKeyCaller(request: any): void {
+    if (request.apiKey) {
+      throw new ForbiddenException('API keys cannot create or change API keys');
+    }
+  }
+
+  private static dayRange(days: number): number {
+    if (days < 1 || days > 3650) {
+      throw new BadRequestException('days must be between 1 and 3650');
+    }
+    return days;
   }
 }

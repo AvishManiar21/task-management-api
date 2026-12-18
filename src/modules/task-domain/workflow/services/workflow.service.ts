@@ -8,6 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Workflow } from '../workflow.entity';
+import { Task } from '../../task/task.entity';
 import { WorkflowState } from '../workflow-state.entity';
 import { WorkflowTransition } from '../workflow-transition.entity';
 import { CreateWorkflowDto } from '../dto/create-workflow.dto';
@@ -202,9 +203,11 @@ export class WorkflowService {
       throw new BadRequestException('Cannot delete system workflow');
     }
 
-    // Check if workflow is in use by tasks
-    // This would require TaskRepository injection
-    // For now, just delete (cascade will handle states/transitions)
+    // Refuse to delete a workflow that tasks still use
+    const tasksUsingWorkflow = await this.workflowRepository.manager.count(Task, { where: { workflowId: id }, withDeleted: true });
+    if (tasksUsingWorkflow > 0) {
+      throw new ConflictException(`Workflow is used by ${tasksUsingWorkflow} task(s) and cannot be deleted`);
+    }
 
     await this.workflowRepository.delete(id);
 

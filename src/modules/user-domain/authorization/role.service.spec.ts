@@ -6,9 +6,10 @@ import { PermissionRepository } from './permission.repository';
 import { UserRoleRepository } from './user-role.repository';
 import { RolePermissionRepository } from './role-permission.repository';
 import { AuthorizationService } from './authorization.service';
-import { LoggerService } from '@common/infrastructure/logging/logger.service';
+import { TransactionManager } from '@common/infrastructure/database/transaction-manager.service';
 import { Role } from './role.entity';
 import { Permission } from './permission.entity';
+import { UserRole } from './user-role.entity';
 
 describe('RoleService', () => {
   let service: RoleService;
@@ -17,69 +18,60 @@ describe('RoleService', () => {
   let userRoleRepo: jest.Mocked<UserRoleRepository>;
   let rolePermissionRepo: jest.Mocked<RolePermissionRepository>;
   let authorizationService: jest.Mocked<AuthorizationService>;
+  let em: { create: jest.Mock; save: jest.Mock; delete: jest.Mock };
 
-  const createMockRole = (name: string, isSystem = false): Role => ({
-    id: `role-${name.toLowerCase()}`,
-    name,
-    description: `${name} role`,
-    isSystem,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-    deletedAt: null,
-  } as Role);
+  const createMockRole = (name: string, isSystem = false): Role =>
+    ({
+      id: `role-${name.toLowerCase()}`,
+      name,
+      description: `${name} role`,
+      isSystem,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    }) as unknown as Role;
 
-  const createMockPermission = (resource: string, action: string): Permission => ({
-    id: `perm-${resource}-${action}`,
-    resource,
-    action,
-    description: `${resource}:${action}`,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-    getPermissionString: jest.fn().mockReturnValue(`${resource}:${action}`),
-  } as unknown as Permission);
+  const createMockPermission = (id: string): Permission => ({ id }) as unknown as Permission;
+
+  const holder = (userId: string): UserRole => ({ userId }) as unknown as UserRole;
 
   beforeEach(async () => {
-    const mockRoleRepo = {
-      findByName: jest.fn(),
-      findOne: jest.fn(),
-      save: jest.fn(),
-      findWithPermissions: jest.fn(),
-    };
-
-    const mockPermissionRepo = {
-      findOne: jest.fn(),
-    };
-
-    const mockUserRoleRepo = {
-      findOne: jest.fn(),
+    em = {
+      create: jest.fn((_entity, data) => data),
       save: jest.fn(),
       delete: jest.fn(),
-      findRolesByUserId: jest.fn(),
-    };
-
-    const mockRolePermissionRepo = {
-      findOne: jest.fn(),
-      save: jest.fn(),
-      delete: jest.fn(),
-    };
-
-    const mockAuthorizationService = {
-      invalidatePermissionCache: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         RoleService,
-        { provide: RoleRepository, useValue: mockRoleRepo },
-        { provide: PermissionRepository, useValue: mockPermissionRepo },
-        { provide: UserRoleRepository, useValue: mockUserRoleRepo },
-        { provide: RolePermissionRepository, useValue: mockRolePermissionRepo },
-        { provide: AuthorizationService, useValue: mockAuthorizationService },
-        { provide: LoggerService, useValue: { setContext: jest.fn(), log: jest.fn(), warn: jest.fn(), error: jest.fn() } },
+        { provide: RoleRepository, useValue: { findByName: jest.fn(), findOne: jest.fn(), findSystemRoles: jest.fn(), findCustomRoles: jest.fn() } },
+        { provide: PermissionRepository, useValue: { find: jest.fn() } },
+        {
+          provide: UserRoleRepository,
+          useValue: {
+            userHasRole: jest.fn(),
+            save: jest.fn(),
+            deleteUserRole: jest.fn(),
+            findRolesByUserId: jest.fn(),
+            findByRoleId: jest.fn().mockResolvedValue([]),
+          },
+        },
+        {
+          provide: RolePermissionRepository,
+          useValue: {
+            roleHasPermission: jest.fn(),
+            assignPermissionsToRole: jest.fn(),
+            revokePermissionsFromRole: jest.fn(),
+            deleteByRoleId: jest.fn(),
+            findPermissionsByRoleId: jest.fn(),
+          },
+        },
+        { provide: AuthorizationService, useValue: { invalidatePermissionCache: jest.fn() } },
+        { provide: TransactionManager, useValue: { run: jest.fn((cb) => cb(em)) } },
       ],
     }).compile();
 
-    service = module.get<RoleService>(RoleService);
+    service = module.get(RoleService);
     roleRepo = module.get(RoleRepository);
     permissionRepo = module.get(PermissionRepository);
     userRoleRepo = module.get(UserRoleRepository);
@@ -88,289 +80,180 @@ describe('RoleService', () => {
   });
 
   describe('assignRole', () => {
-    it('should successfully assign role to user', async () => {
-      // Arrange
-      const userId = 'user-123';
-      const roleId = 'role-member';
-      const adminId = 'admin-123';
-      const role = createMockRole('MEMBER');
+    it('assigns the role and invalidates the user permission cache', async () => {
+      roleRepo.findOne.mockResolvedValue(createMockRole('MEMBER'));
+      userRoleRepo.userHasRole.mockResolvedValue(false);
 
-      roleRepo.findOne.mockResolvedValue(role);
-      userRoleRepo.findOne.mockResolvedValue(null); // Role not already assigned
-      userRoleRepo.save.mockResolvedValue(undefined);
-      authorizationService.invalidatePermissionCache.mockResolvedValue(undefined);
+      await service.assignRole('user-123', 'role-member', 'admin-123');
 
-      // Act
-      await service.assignRole(userId, roleId, adminId);
-
-      // Assert
-      expect(roleRepo.findOne).toHaveBeenCalledWith({ where: { id: roleId } });
-      expect(userRoleRepo.save).toHaveBeenCalled();
-      expect(authorizationService.invalidatePermissionCache).toHaveBeenCalledWith(userId);
+      expect(roleRepo.findOne).toHaveBeenCalledWith({ where: { id: 'role-member' } });
+      expect(userRoleRepo.save).toHaveBeenCalledWith({ userId: 'user-123', roleId: 'role-member', assignedBy: 'admin-123' });
+      expect(authorizationService.invalidatePermissionCache).toHaveBeenCalledWith('user-123');
     });
 
-    it('should throw ForbiddenException on self-assignment', async () => {
-      // Arrange
-      const userId = 'user-123';
-      const roleId = 'role-admin';
-
-      // Act & Assert
-      await expect(service.assignRole(userId, roleId, userId)).rejects.toThrow(ForbiddenException);
-      await expect(service.assignRole(userId, roleId, userId)).rejects.toThrow('Cannot self-assign roles');
-    });
-
-    it('should throw NotFoundException if role not found', async () => {
-      // Arrange
-      const userId = 'user-123';
-      const roleId = 'nonexistent-role';
-      const adminId = 'admin-123';
-      roleRepo.findOne.mockResolvedValue(null);
-
-      // Act & Assert
-      await expect(service.assignRole(userId, roleId, adminId)).rejects.toThrow(NotFoundException);
-    });
-
-    it('should be idempotent (succeed if role already assigned)', async () => {
-      // Arrange
-      const userId = 'user-123';
-      const roleId = 'role-member';
-      const adminId = 'admin-123';
-      const role = createMockRole('MEMBER');
-      const existingAssignment = { userId, roleId };
-
-      roleRepo.findOne.mockResolvedValue(role);
-      userRoleRepo.findOne.mockResolvedValue(existingAssignment as any);
-
-      // Act
-      await service.assignRole(userId, roleId, adminId);
-
-      // Assert
+    it('rejects self-assignment', async () => {
+      await expect(service.assignRole('user-123', 'role-admin', 'user-123')).rejects.toThrow(BadRequestException);
+      await expect(service.assignRole('user-123', 'role-admin', 'user-123')).rejects.toThrow('Cannot self-assign roles');
       expect(userRoleRepo.save).not.toHaveBeenCalled();
     });
 
-    it('should invalidate permission cache after assignment', async () => {
-      // Arrange
-      const userId = 'user-123';
-      const roleId = 'role-member';
-      const adminId = 'admin-123';
-      const role = createMockRole('MEMBER');
+    it('throws NotFoundException if the role does not exist', async () => {
+      roleRepo.findOne.mockResolvedValue(null);
 
-      roleRepo.findOne.mockResolvedValue(role);
-      userRoleRepo.findOne.mockResolvedValue(null);
-      userRoleRepo.save.mockResolvedValue(undefined);
+      await expect(service.assignRole('user-123', 'missing', 'admin-123')).rejects.toThrow(NotFoundException);
+    });
 
-      // Act
-      await service.assignRole(userId, roleId, adminId);
+    it('is idempotent when the user already has the role', async () => {
+      roleRepo.findOne.mockResolvedValue(createMockRole('MEMBER'));
+      userRoleRepo.userHasRole.mockResolvedValue(true);
 
-      // Assert
-      expect(authorizationService.invalidatePermissionCache).toHaveBeenCalledWith(userId);
+      await service.assignRole('user-123', 'role-member', 'admin-123');
+
+      expect(userRoleRepo.save).not.toHaveBeenCalled();
+      expect(authorizationService.invalidatePermissionCache).not.toHaveBeenCalled();
     });
   });
 
   describe('revokeRole', () => {
-    it('should successfully revoke role from user', async () => {
-      // Arrange
-      const userId = 'user-123';
-      const roleId = 'role-member';
-      const adminId = 'admin-123';
-      const assignment = { userId, roleId };
+    it('revokes the role and invalidates the cache', async () => {
+      userRoleRepo.deleteUserRole.mockResolvedValue(1);
 
-      userRoleRepo.findOne.mockResolvedValue(assignment as any);
-      userRoleRepo.delete.mockResolvedValue(undefined);
-      authorizationService.invalidatePermissionCache.mockResolvedValue(undefined);
+      await service.revokeRole('user-123', 'role-member', 'admin-123');
 
-      // Act
-      await service.revokeRole(userId, roleId, adminId);
-
-      // Assert
-      expect(userRoleRepo.findOne).toHaveBeenCalledWith({ where: { userId, roleId } });
-      expect(userRoleRepo.delete).toHaveBeenCalledWith({ userId, roleId });
-      expect(authorizationService.invalidatePermissionCache).toHaveBeenCalledWith(userId);
+      expect(userRoleRepo.deleteUserRole).toHaveBeenCalledWith('user-123', 'role-member');
+      expect(authorizationService.invalidatePermissionCache).toHaveBeenCalledWith('user-123');
     });
 
-    it('should throw NotFoundException if assignment not found', async () => {
-      // Arrange
-      const userId = 'user-123';
-      const roleId = 'role-member';
-      const adminId = 'admin-123';
-      userRoleRepo.findOne.mockResolvedValue(null);
+    it('throws NotFoundException if the user does not have the role', async () => {
+      userRoleRepo.deleteUserRole.mockResolvedValue(0);
 
-      // Act & Assert
-      await expect(service.revokeRole(userId, roleId, adminId)).rejects.toThrow(NotFoundException);
-    });
-
-    it('should invalidate permission cache after revocation', async () => {
-      // Arrange
-      const userId = 'user-123';
-      const roleId = 'role-member';
-      const adminId = 'admin-123';
-      const assignment = { userId, roleId };
-
-      userRoleRepo.findOne.mockResolvedValue(assignment as any);
-      userRoleRepo.delete.mockResolvedValue(undefined);
-
-      // Act
-      await service.revokeRole(userId, roleId, adminId);
-
-      // Assert
-      expect(authorizationService.invalidatePermissionCache).toHaveBeenCalledWith(userId);
+      await expect(service.revokeRole('user-123', 'role-member', 'admin-123')).rejects.toThrow(NotFoundException);
+      expect(authorizationService.invalidatePermissionCache).not.toHaveBeenCalled();
     });
   });
 
   describe('createCustomRole', () => {
-    it('should successfully create custom role', async () => {
-      // Arrange
-      const name = 'CustomRole';
-      const description = 'Custom role description';
-      const adminId = 'admin-123';
-      const newRole = createMockRole(name, false);
-
+    it('creates the role and assigns its permissions', async () => {
+      const saved = createMockRole('CustomRole');
       roleRepo.findByName.mockResolvedValue(null);
-      roleRepo.save.mockResolvedValue(newRole);
+      permissionRepo.find.mockResolvedValue([createMockPermission('perm-1')]);
+      em.save.mockResolvedValue(saved);
 
-      // Act
-      const result = await service.createCustomRole(name, description, adminId);
+      const result = await service.createCustomRole('CustomRole', 'desc', ['perm-1'], 'admin-123');
 
-      // Assert
-      expect(roleRepo.findByName).toHaveBeenCalledWith(name);
-      expect(roleRepo.save).toHaveBeenCalled();
-      expect(result).toEqual(newRole);
+      expect(em.create).toHaveBeenCalledWith(Role, { name: 'CustomRole', description: 'desc', isSystem: false });
+      expect(rolePermissionRepo.assignPermissionsToRole).toHaveBeenCalledWith(saved.id, ['perm-1']);
+      expect(result).toBe(saved);
     });
 
-    it('should throw ConflictException if role name already exists', async () => {
-      // Arrange
-      const name = 'ExistingRole';
-      const existingRole = createMockRole(name);
-      roleRepo.findByName.mockResolvedValue(existingRole);
+    it('throws ConflictException if the name is taken', async () => {
+      roleRepo.findByName.mockResolvedValue(createMockRole('Existing'));
 
-      // Act & Assert
-      await expect(service.createCustomRole(name, 'desc', 'admin-123')).rejects.toThrow(ConflictException);
+      await expect(service.createCustomRole('Existing', null, [], 'admin-123')).rejects.toThrow(ConflictException);
     });
 
-    it('should throw BadRequestException if using system role name', async () => {
-      // Arrange
-      const systemRoleNames = ['ADMIN', 'TEAM_LEAD', 'MEMBER', 'OBSERVER'];
+    it.each(['ADMIN', 'TEAM_LEAD', 'MEMBER', 'observer'])('rejects the system role name %s', async (name) => {
+      roleRepo.findByName.mockResolvedValue(null);
 
-      for (const name of systemRoleNames) {
-        roleRepo.findByName.mockResolvedValue(null);
+      await expect(service.createCustomRole(name, null, [], 'admin-123')).rejects.toThrow(BadRequestException);
+    });
 
-        // Act & Assert
-        await expect(service.createCustomRole(name, 'desc', 'admin-123')).rejects.toThrow(BadRequestException);
-      }
+    it('rejects unknown permission IDs before writing anything', async () => {
+      roleRepo.findByName.mockResolvedValue(null);
+      permissionRepo.find.mockResolvedValue([]);
+
+      await expect(service.createCustomRole('CustomRole', null, ['nope'], 'admin-123')).rejects.toThrow(
+        'Permissions not found: nope',
+      );
+      expect(em.save).not.toHaveBeenCalled();
     });
   });
 
   describe('deleteCustomRole', () => {
-    it('should successfully delete custom role', async () => {
-      // Arrange
-      const roleId = 'role-custom';
-      const adminId = 'admin-123';
-      const customRole = createMockRole('CustomRole', false);
-      const usersWithRole = [{ id: 'user-1' }, { id: 'user-2' }];
+    it('deletes the role and invalidates the cache of every former holder', async () => {
+      roleRepo.findOne.mockResolvedValue(createMockRole('CustomRole'));
+      userRoleRepo.findByRoleId.mockResolvedValue([holder('user-1'), holder('user-2')]);
 
-      roleRepo.findOne.mockResolvedValue(customRole);
-      userRoleRepo.findRolesByUserId.mockResolvedValue(usersWithRole as any);
-      roleRepo.save.mockResolvedValue({ ...customRole, deletedAt: new Date() });
+      await service.deleteCustomRole('role-customrole');
 
-      // Act
-      await service.deleteCustomRole(roleId, adminId);
-
-      // Assert
-      expect(roleRepo.save).toHaveBeenCalled();
-      expect(authorizationService.invalidatePermissionCache).toHaveBeenCalledTimes(usersWithRole.length);
+      expect(rolePermissionRepo.deleteByRoleId).toHaveBeenCalledWith('role-customrole');
+      expect(em.delete).toHaveBeenCalledWith(Role, { id: 'role-customrole' });
+      expect(authorizationService.invalidatePermissionCache).toHaveBeenCalledWith('user-1');
+      expect(authorizationService.invalidatePermissionCache).toHaveBeenCalledWith('user-2');
     });
 
-    it('should throw NotFoundException if role not found', async () => {
-      // Arrange
+    it('throws NotFoundException if the role does not exist', async () => {
       roleRepo.findOne.mockResolvedValue(null);
 
-      // Act & Assert
-      await expect(service.deleteCustomRole('nonexistent', 'admin-123')).rejects.toThrow(NotFoundException);
+      await expect(service.deleteCustomRole('missing')).rejects.toThrow(NotFoundException);
     });
 
-    it('should throw ForbiddenException if trying to delete system role', async () => {
-      // Arrange
-      const systemRole = createMockRole('ADMIN', true);
-      roleRepo.findOne.mockResolvedValue(systemRole);
+    it('refuses to delete a system role', async () => {
+      roleRepo.findOne.mockResolvedValue(createMockRole('ADMIN', true));
 
-      // Act & Assert
-      await expect(service.deleteCustomRole(systemRole.id, 'admin-123')).rejects.toThrow(ForbiddenException);
+      await expect(service.deleteCustomRole('role-admin')).rejects.toThrow(ForbiddenException);
+      expect(em.delete).not.toHaveBeenCalled();
     });
   });
 
   describe('assignPermissionsToRole', () => {
-    it('should successfully assign permissions to role', async () => {
-      // Arrange
-      const roleId = 'role-custom';
-      const permissionIds = ['perm-1', 'perm-2'];
-      const adminId = 'admin-123';
-      const role = createMockRole('CustomRole');
-      const permissions = [createMockPermission('task', 'create'), createMockPermission('task', 'read')];
-      const usersWithRole = [{ id: 'user-1' }, { id: 'user-2' }];
+    it('assigns only permissions the role does not have yet', async () => {
+      roleRepo.findOne.mockResolvedValue(createMockRole('CustomRole'));
+      permissionRepo.find.mockResolvedValue([createMockPermission('perm-1'), createMockPermission('perm-2')]);
+      rolePermissionRepo.roleHasPermission.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+      userRoleRepo.findByRoleId.mockResolvedValue([holder('user-1')]);
 
-      roleRepo.findOne.mockResolvedValue(role);
-      permissionRepo.findOne.mockResolvedValueOnce(permissions[0]).mockResolvedValueOnce(permissions[1]);
-      rolePermissionRepo.findOne.mockResolvedValue(null);
-      rolePermissionRepo.save.mockResolvedValue(undefined);
-      userRoleRepo.findRolesByUserId.mockResolvedValue(usersWithRole as any);
+      await service.assignPermissionsToRole('role-customrole', ['perm-1', 'perm-2']);
 
-      // Act
-      await service.assignPermissionsToRole(roleId, permissionIds, adminId);
-
-      // Assert
-      expect(rolePermissionRepo.save).toHaveBeenCalledTimes(2);
-      expect(authorizationService.invalidatePermissionCache).toHaveBeenCalledTimes(usersWithRole.length);
+      expect(rolePermissionRepo.assignPermissionsToRole).toHaveBeenCalledWith('role-customrole', ['perm-2']);
+      expect(authorizationService.invalidatePermissionCache).toHaveBeenCalledWith('user-1');
     });
 
-    it('should be idempotent for already assigned permissions', async () => {
-      // Arrange
-      const roleId = 'role-custom';
-      const permissionIds = ['perm-1'];
-      const adminId = 'admin-123';
-      const role = createMockRole('CustomRole');
-      const permission = createMockPermission('task', 'create');
-      const existingAssignment = { roleId, permissionId: permissionIds[0] };
+    it('is idempotent when every permission is already assigned', async () => {
+      roleRepo.findOne.mockResolvedValue(createMockRole('CustomRole'));
+      permissionRepo.find.mockResolvedValue([createMockPermission('perm-1')]);
+      rolePermissionRepo.roleHasPermission.mockResolvedValue(true);
 
-      roleRepo.findOne.mockResolvedValue(role);
-      permissionRepo.findOne.mockResolvedValue(permission);
-      rolePermissionRepo.findOne.mockResolvedValue(existingAssignment as any);
-      userRoleRepo.findRolesByUserId.mockResolvedValue([]);
+      await service.assignPermissionsToRole('role-customrole', ['perm-1']);
 
-      // Act
-      await service.assignPermissionsToRole(roleId, permissionIds, adminId);
-
-      // Assert
-      expect(rolePermissionRepo.save).not.toHaveBeenCalled();
+      expect(rolePermissionRepo.assignPermissionsToRole).not.toHaveBeenCalled();
     });
 
-    it('should throw NotFoundException if permission not found', async () => {
-      // Arrange
-      const roleId = 'role-custom';
-      const permissionIds = ['nonexistent-perm'];
-      const adminId = 'admin-123';
-      const role = createMockRole('CustomRole');
+    it('throws NotFoundException for an unknown permission', async () => {
+      roleRepo.findOne.mockResolvedValue(createMockRole('CustomRole'));
+      permissionRepo.find.mockResolvedValue([]);
 
-      roleRepo.findOne.mockResolvedValue(role);
-      permissionRepo.findOne.mockResolvedValue(null);
+      await expect(service.assignPermissionsToRole('role-customrole', ['missing'])).rejects.toThrow(NotFoundException);
+      expect(rolePermissionRepo.assignPermissionsToRole).not.toHaveBeenCalled();
+    });
 
-      // Act & Assert
-      await expect(service.assignPermissionsToRole(roleId, permissionIds, adminId)).rejects.toThrow(NotFoundException);
+    it('throws NotFoundException if the role does not exist', async () => {
+      roleRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.assignPermissionsToRole('missing', ['perm-1'])).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('revokePermissionsFromRole', () => {
+    it('revokes and invalidates the cache of role holders', async () => {
+      roleRepo.findOne.mockResolvedValue(createMockRole('CustomRole'));
+      rolePermissionRepo.revokePermissionsFromRole.mockResolvedValue(1);
+      userRoleRepo.findByRoleId.mockResolvedValue([holder('user-1')]);
+
+      await service.revokePermissionsFromRole('role-customrole', ['perm-1']);
+
+      expect(rolePermissionRepo.revokePermissionsFromRole).toHaveBeenCalledWith('role-customrole', ['perm-1']);
+      expect(authorizationService.invalidatePermissionCache).toHaveBeenCalledWith('user-1');
     });
   });
 
   describe('getUserRoles', () => {
-    it('should return all roles for user', async () => {
-      // Arrange
-      const userId = 'user-123';
+    it('returns all roles for the user', async () => {
       const roles = [createMockRole('MEMBER'), createMockRole('TEAM_LEAD')];
       userRoleRepo.findRolesByUserId.mockResolvedValue(roles);
 
-      // Act
-      const result = await service.getUserRoles(userId);
-
-      // Assert
-      expect(userRoleRepo.findRolesByUserId).toHaveBeenCalledWith(userId);
-      expect(result).toEqual(roles);
+      await expect(service.getUserRoles('user-123')).resolves.toEqual(roles);
+      expect(userRoleRepo.findRolesByUserId).toHaveBeenCalledWith('user-123');
     });
   });
 });

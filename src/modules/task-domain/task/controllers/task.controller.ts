@@ -12,7 +12,11 @@ import {
   HttpStatus,
   UseGuards,
   ParseIntPipe,
+  ParseUUIDPipe,
+  ParseBoolPipe,
+  ParseEnumPipe,
   DefaultValuePipe,
+  BadRequestException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -30,6 +34,9 @@ import { TaskResponseDto, TaskListResponseDto } from '../dto/task-response.dto';
 import { plainToInstance } from 'class-transformer';
 import { CurrentUser } from '../../../user-domain/decorators/current-user.decorator';
 import { Priority } from '../../enums/priority.enum';
+import { Permissions } from '../../../user-domain/decorators/permissions.decorator';
+
+const optionalUuid = new ParseUUIDPipe({ optional: true });
 
 /**
  * Task Controller
@@ -43,7 +50,7 @@ import { Priority } from '../../enums/priority.enum';
  * @tag Tasks
  */
 @ApiTags('Tasks')
-@Controller('api/v1/tasks')
+@Controller('tasks')
 @ApiBearerAuth()
 export class TaskController {
   constructor(private readonly taskService: TaskService) {}
@@ -52,6 +59,7 @@ export class TaskController {
    * Create a new task
    */
   @Post()
+  @Permissions('task:create')
   @ApiOperation({ summary: 'Create a new task' })
   @ApiResponse({
     status: 201,
@@ -80,6 +88,7 @@ export class TaskController {
    * Get all tasks with filters
    */
   @Get()
+  @Permissions('task:read')
   @ApiOperation({ summary: 'Get all tasks with optional filters' })
   @ApiQuery({ name: 'assigneeId', required: false, description: 'Filter by assignee ID' })
   @ApiQuery({ name: 'creatorId', required: false, description: 'Filter by creator ID' })
@@ -96,16 +105,25 @@ export class TaskController {
     type: TaskListResponseDto,
   })
   async findAll(
-    @Query('assigneeId') assigneeId?: string,
-    @Query('creatorId') creatorId?: string,
-    @Query('workflowId') workflowId?: string,
-    @Query('currentStateId') currentStateId?: string,
-    @Query('priority') priority?: Priority,
-    @Query('isCompleted') isCompleted?: boolean,
+    @Query('assigneeId', optionalUuid) assigneeId?: string,
+    @Query('creatorId', optionalUuid) creatorId?: string,
+    @Query('workflowId', optionalUuid) workflowId?: string,
+    @Query('currentStateId', optionalUuid) currentStateId?: string,
+    @Query('priority', new ParseEnumPipe(Priority, { optional: true })) priority?: Priority,
+    @Query('isCompleted', new ParseBoolPipe({ optional: true })) isCompleted?: boolean,
     @Query('parentTaskId') parentTaskId?: string,
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page?: number,
-    @Query('pageSize', new DefaultValuePipe(20), ParseIntPipe) pageSize?: number,
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number = 1,
+    @Query('pageSize', new DefaultValuePipe(20), ParseIntPipe) pageSize: number = 20,
   ): Promise<TaskListResponseDto> {
+    if (page < 1) {
+      throw new BadRequestException('page must be 1 or greater');
+    }
+    if (pageSize < 1 || pageSize > 100) {
+      throw new BadRequestException('pageSize must be between 1 and 100');
+    }
+    if (parentTaskId !== undefined && parentTaskId !== 'null') {
+      await optionalUuid.transform(parentTaskId, { type: 'query', data: 'parentTaskId' });
+    }
     const filters = {
       assigneeId,
       creatorId,
@@ -130,9 +148,9 @@ export class TaskController {
     return {
       tasks: taskDtos,
       total,
-      page: page || 1,
-      pageSize: pageSize || 20,
-      totalPages: Math.ceil(total / (pageSize || 20)),
+      page,
+      pageSize,
+      totalPages: Math.ceil(total / pageSize),
     };
   }
 
@@ -140,6 +158,7 @@ export class TaskController {
    * Get task by ID
    */
   @Get(':id')
+  @Permissions('task:read')
   @ApiOperation({ summary: 'Get task by ID' })
   @ApiParam({ name: 'id', description: 'Task ID' })
   @ApiResponse({
@@ -148,7 +167,7 @@ export class TaskController {
     type: TaskResponseDto,
   })
   @ApiResponse({ status: 404, description: 'Task not found' })
-  async findOne(@Param('id') id: string): Promise<TaskResponseDto> {
+  async findOne(@Param('id', ParseUUIDPipe) id: string): Promise<TaskResponseDto> {
     const task = await this.taskService.findOne(id, [
       'workflow',
       'currentState',
@@ -169,6 +188,7 @@ export class TaskController {
    * Update task
    */
   @Put(':id')
+  @Permissions('task:update')
   @ApiOperation({ summary: 'Update a task' })
   @ApiParam({ name: 'id', description: 'Task ID' })
   @ApiResponse({
@@ -179,11 +199,11 @@ export class TaskController {
   @ApiResponse({ status: 404, description: 'Task not found' })
   @ApiResponse({ status: 409, description: 'Version conflict (task was modified)' })
   async update(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() updateTaskDto: UpdateTaskDto,
     @CurrentUser() user: any,
   ): Promise<TaskResponseDto> {
-    const task = await this.taskService.update(id, updateTaskDto, user.id);
+    const task = await this.taskService.update(id, updateTaskDto, user);
 
     const response = plainToInstance(TaskResponseDto, task, {
       excludeExtraneousValues: true,
@@ -199,6 +219,7 @@ export class TaskController {
    * Transition task to new workflow state
    */
   @Patch(':id/transition')
+  @Permissions('task:transition')
   @ApiOperation({ summary: 'Transition task to a new workflow state' })
   @ApiParam({ name: 'id', description: 'Task ID' })
   @ApiResponse({
@@ -210,11 +231,11 @@ export class TaskController {
   @ApiResponse({ status: 400, description: 'Invalid transition' })
   @ApiResponse({ status: 409, description: 'Version conflict (task was modified)' })
   async transition(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() transitionDto: TransitionTaskDto,
     @CurrentUser() user: any,
   ): Promise<TaskResponseDto> {
-    const task = await this.taskService.transition(id, transitionDto, user.id);
+    const task = await this.taskService.transition(id, transitionDto, user);
 
     const response = plainToInstance(TaskResponseDto, task, {
       excludeExtraneousValues: true,
@@ -230,12 +251,13 @@ export class TaskController {
    * Delete task (soft delete)
    */
   @Delete(':id')
+  @Permissions('task:update') // plus the creator-or-admin rule in TaskService
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete a task (soft delete)' })
   @ApiParam({ name: 'id', description: 'Task ID' })
   @ApiResponse({ status: 204, description: 'Task deleted successfully' })
   @ApiResponse({ status: 404, description: 'Task not found' })
-  async remove(@Param('id') id: string, @CurrentUser() user: any): Promise<void> {
-    await this.taskService.remove(id, user.id);
+  async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: any): Promise<void> {
+    await this.taskService.remove(id, user);
   }
 }

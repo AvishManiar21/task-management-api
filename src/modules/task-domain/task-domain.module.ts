@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { UserDomainModule } from '../user-domain/user-domain.module';
 
 // Entities
 import { Task } from './task/task.entity';
@@ -42,6 +43,7 @@ import { WorkflowController } from './workflow/controllers/workflow.controller';
  */
 @Module({
   imports: [
+    UserDomainModule, // AuthorizationService and UserService for the task access rule
     TypeOrmModule.forFeature([
       // Core entities
       Task,

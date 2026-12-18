@@ -209,7 +209,8 @@ export class WebhookDelivery {
       6 * 60 * 60 * 1000, // 6 hours
     ];
 
-    const delayIndex = Math.min(this.attempts, backoffDelays.length - 1);
+    // attempts already counts the failure being scheduled, so the first retry uses delay 0
+    const delayIndex = Math.min(Math.max(this.attempts - 1, 0), backoffDelays.length - 1);
     const delay = backoffDelays[delayIndex];
 
     return new Date(Date.now() + delay);

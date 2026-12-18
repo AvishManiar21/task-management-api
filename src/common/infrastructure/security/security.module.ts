@@ -1,6 +1,7 @@
 import { Module, Global } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { ConfigService as NestConfigService } from '@nestjs/config';
 import { MetricsModule } from '../metrics/metrics.module';
 import { LoggerModule } from '../logging/logger.module';
 
@@ -44,18 +45,19 @@ import { LoggerModule } from '../logging/logger.module';
 @Global()
 @Module({
   imports: [
-    ThrottlerModule.forRoot([
-      {
-        name: 'default',
-        ttl: 60000, // 60 seconds
-        limit: 1000, // 1000 requests per minute
-      },
-      {
-        name: 'strict',
-        ttl: 60000, // 60 seconds
-        limit: 10, // 10 requests per minute (for sensitive endpoints)
-      },
-    ]),
+    // A single throttler: every named throttler applies to every route, so a
+    // "strict" one here capped the whole API at 10 requests/minute. Tighter limits
+    // for sensitive routes are set per route with @Throttle({ default: {...} }).
+    ThrottlerModule.forRootAsync({
+      inject: [NestConfigService],
+      useFactory: (config: NestConfigService) => [
+        {
+          name: 'default',
+          ttl: Number(config.get('RATE_LIMIT_TTL_SECONDS', 60)) * 1000,
+          limit: Number(config.get('RATE_LIMIT_PER_ROUTE', 100)), // per IP, per route
+        },
+      ],
+    }),
     MetricsModule,
     LoggerModule,
   ],

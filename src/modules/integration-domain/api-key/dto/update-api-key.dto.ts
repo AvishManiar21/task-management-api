@@ -1,3 +1,4 @@
+import { ToBoolean } from '@common/validation/to-boolean.decorator';
 import { IsString, IsArray, IsOptional, IsBoolean, MaxLength, ArrayMinSize, IsDateString } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -52,6 +53,7 @@ export class UpdateApiKeyDto {
     example: true,
   })
   @IsOptional()
+  @ToBoolean()
   @IsBoolean()
   isActive?: boolean;
 
