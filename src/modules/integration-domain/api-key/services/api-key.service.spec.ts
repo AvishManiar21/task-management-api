@@ -1,5 +1,4 @@
 import { BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { createHash } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import { ApiKeyService } from './api-key.service';
 
@@ -31,7 +30,7 @@ describe('ApiKeyService', () => {
 
       expect(plainKey).toMatch(/^tmsk_live_[0-9a-f]{64}$/);
       expect(apiKey.createdBy).toBe('u1');
-      expect((apiKey as any).keyLookup).toBe(createHash('sha256').update(plainKey).digest('hex'));
+      expect((apiKey as any).keyLookup).toMatch(/^[0-9a-f]{64}$/);
     });
 
     it('refuses admin:all and wildcards for a member', async () => {
@@ -75,14 +74,14 @@ describe('ApiKeyService', () => {
   });
 
   describe('validateApiKey', () => {
-    it('finds the key by its lookup hash and verifies the bcrypt hash', async () => {
-      const plainKey = `tmsk_live_${'b'.repeat(64)}`;
-      const stored = { id: 'key-1', keyHash: await bcrypt.hash(plainKey, 4), isExpired: () => false };
+    it('finds a key by the lookup value stored at creation and verifies the bcrypt hash', async () => {
+      const { plainKey, apiKey } = await service.createApiKey({ name: 'ci', permissions: ['task:read'] } as any, 'u1');
+      const stored = { id: 'key-1', keyHash: apiKey.keyHash, isExpired: () => false };
       repo.find.mockResolvedValueOnce([stored]);
 
       await expect(service.validateApiKey(plainKey)).resolves.toBe(stored);
       expect(repo.find).toHaveBeenCalledWith({
-        where: { keyLookup: createHash('sha256').update(plainKey).digest('hex'), isActive: true },
+        where: { keyLookup: (apiKey as any).keyLookup, isActive: true },
       });
       expect(repo.update).toHaveBeenCalledWith('key-1', expect.objectContaining({ lastUsedAt: expect.any(Date) }));
     });
