@@ -24,6 +24,7 @@ A comprehensive, production-ready REST API for task management with advanced fea
 ## 📋 Table of Contents
 
 - [Prerequisites](#prerequisites)
+- [Local Quick Start](#-local-quick-start)
 - [Installation](#installation)
 - [Configuration](#configuration)
 - [Running the Application](#running-the-application)
@@ -42,6 +43,21 @@ A comprehensive, production-ready REST API for task management with advanced fea
 - **Redis**: v6+ (optional, for caching)
 - **Auth0 Account**: For authentication
 - **npm** or **yarn**: Package manager
+
+## ⚡ Local Quick Start
+
+```bash
+npm install
+cp .env.example .env          # then set AUTH_DEV_BYPASS=true for local use
+docker compose up -d          # Postgres on 5434, Redis on 6379
+npm run migration:run
+docker exec -i task-management-postgres psql -U postgres -d task_management < seed-dev-user.sql
+npm run build && npm run start:prod
+```
+
+- API: http://localhost:3001/api/v1 (e.g. `GET /api/v1/tasks`)
+- Swagger UI: http://localhost:3001/api/docs
+- Health: `/health`, `/ready`, `/health/deep`; Prometheus metrics: `/metrics`
 
 ## 📦 Installation
 
@@ -85,11 +101,17 @@ Update `.env` with your configuration (see [Configuration](#configuration) secti
 npm run migration:run
 ```
 
-### 6. Seed Database (Optional)
+### 6. Seed a Local Dev User (Optional)
+
+Roles, permissions and the default workflow are created by the migrations. To use the
+API locally without Auth0, seed a dev user and set `AUTH_DEV_BYPASS=true` in `.env`:
 
 ```bash
-npm run seed
+docker exec -i task-management-postgres psql -U postgres -d task_management < seed-dev-user.sql
 ```
+
+Every request is then authenticated as that user (ADMIN role). The bypass is refused
+when `NODE_ENV=production`; leave it `false` anywhere but your own machine.
 
 ## ⚙️ Configuration
 
@@ -338,15 +360,9 @@ npm run migration:generate -- MigrationName
 
 ### Seeding
 
-```bash
-# Run seed data
-npm run seed
-```
-
-Seeds include:
-- 2 default users (Alice, Bob)
-- Default workflow (To Do → In Progress → Done)
-- Sample tasks
+The migrations seed the RBAC roles and permissions and the default workflow
+(To Do → In Progress → In Review → Done / Cancelled). `seed-dev-user.sql` adds a
+local ADMIN user for `AUTH_DEV_BYPASS` (see Installation step 6).
 
 ## 🧪 Testing
 
