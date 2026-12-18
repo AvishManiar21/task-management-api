@@ -66,16 +66,35 @@ import { CacheService } from './cache.service';
         const redisStore = new KeyvRedis(
           {
             url: `redis://${auth}${redisHost}:${redisPort}/${redisDb}`,
+            // Fail cache calls immediately while disconnected instead of queueing them,
+            // so requests fall through to the database rather than hanging.
+            disableOfflineQueue: true,
             socket: {
               connectTimeout: 5000,
-              reconnectStrategy: (retries: number) =>
-                retries > 3 ? false : Math.min(retries * 100, 1000),
+              // Keep reconnecting (capped backoff) so the cache recovers when Redis returns
+              reconnectStrategy: (retries: number) => Math.min(retries * 200, 5000),
             },
           },
           { throwOnConnectError: false, throwErrors: false },
         );
+        const keyv = new Keyv({ store: redisStore, namespace: 'tm' });
+
+        // An 'error' event without a listener crashes the process. Log and carry on:
+        // with throwErrors=false cache reads miss and callers fall back to the database.
+        let lastLogged = 0;
+        const onRedisError = (error: Error) => {
+          const now = Date.now();
+          if (now - lastLogged > 30000) {
+            lastLogged = now;
+            console.error(`Redis cache unavailable, serving without cache: ${error.message}`);
+          }
+        };
+        redisStore.client.on('error', onRedisError); // socket-level errors
+        redisStore.on('error', onRedisError);
+        keyv.on('error', onRedisError);
+
         return {
-          stores: [new Keyv({ store: redisStore, namespace: 'tm' })],
+          stores: [keyv],
           ttl: ttl * 1000, // milliseconds
         };
       },
