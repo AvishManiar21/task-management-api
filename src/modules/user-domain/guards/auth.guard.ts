@@ -76,18 +76,15 @@ export class AuthGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest<Request>();
 
-    // TESTING MODE: Bypass authentication in development
-    if (process.env.NODE_ENV !== 'production') {
-      this.logger.warn('Auth bypass enabled for testing - NODE_ENV is not production');
-      // Create a mock user for testing
-      (request as any).user = {
-        id: 'test-user-id',
-        auth0Id: 'auth0|test123',
-        email: 'test@example.com',
-        displayName: 'Test User',
-        isActive: true,
-        deletedAt: null,
-      };
+    // LOCAL DEV MODE: explicit opt-in only, never in production.
+    // Authenticates every request as a real seeded user (see seed-dev-user.sql)
+    // so IDs and foreign keys behave exactly as they do with Auth0 tokens.
+    if (process.env.AUTH_DEV_BYPASS === 'true') {
+      if (process.env.NODE_ENV === 'production') {
+        throw new UnauthorizedException('AUTH_DEV_BYPASS is not allowed in production');
+      }
+      const devAuth0Id = process.env.AUTH_DEV_USER_AUTH0_ID || 'auth0|dev-local';
+      (request as any).user = await this.loadUser(devAuth0Id);
       return true;
     }
 

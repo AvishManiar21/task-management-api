@@ -3,8 +3,6 @@ import {
   Get,
   Put,
   Body,
-  Query,
-  ParseUUIDPipe,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -15,6 +13,8 @@ import {
 import { PreferenceService } from '../services/preference.service';
 import { UpdatePreferenceDto } from '../dto/update-preference.dto';
 import { NotificationPreference } from '../notification-preference.entity';
+import { CurrentUser } from '@modules/user-domain/decorators/current-user.decorator';
+import { User } from '@modules/user-domain/user/user.entity';
 
 /**
  * PreferenceController
@@ -28,8 +28,7 @@ import { NotificationPreference } from '../notification-preference.entity';
  * Authentication: All endpoints require JWT authentication
  * Authorization: Users can only access their own preferences
  *
- * Note: In a real implementation, you would use AuthGuard and CurrentUser decorator
- * from the User Domain. For now, we're accepting userId as a query parameter.
+ * The user is taken from the authenticated request (global AuthGuard).
  */
 @ApiTags('Notification Preferences')
 @Controller('preferences')
@@ -55,9 +54,9 @@ export class PreferenceController {
   })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async getPreferences(
-    @Query('userId', ParseUUIDPipe) userId: string, // TODO: Replace with @CurrentUser()
+    @CurrentUser() user: User,
   ): Promise<NotificationPreference> {
-    return this.preferenceService.getPreferences(userId);
+    return this.preferenceService.getPreferences(user.id);
   }
 
   /**
@@ -80,9 +79,9 @@ export class PreferenceController {
   @ApiResponse({ status: 400, description: 'Invalid input' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async updatePreferences(
-    @Query('userId', ParseUUIDPipe) userId: string, // TODO: Replace with @CurrentUser()
+    @CurrentUser() user: User,
     @Body() dto: UpdatePreferenceDto,
   ): Promise<NotificationPreference> {
-    return this.preferenceService.updatePreferences(userId, dto);
+    return this.preferenceService.updatePreferences(user.id, dto);
   }
 }
