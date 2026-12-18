@@ -11,6 +11,7 @@ import {
   HttpStatus,
   ParseUUIDPipe,
   NotFoundException,
+  ForbiddenException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -25,6 +26,7 @@ import { NotificationFilterDto } from '../dto/notification-filter.dto';
 import { plainToInstance } from 'class-transformer';
 import { CurrentUser } from '@modules/user-domain/decorators/current-user.decorator';
 import { User } from '@modules/user-domain/user/user.entity';
+import { AuthorizationService } from '@modules/user-domain/authorization/authorization.service';
 
 /**
  * NotificationController
@@ -48,7 +50,10 @@ import { User } from '@modules/user-domain/user/user.entity';
 @Controller('notifications')
 @ApiBearerAuth()
 export class NotificationController {
-  constructor(private readonly notificationService: NotificationService) {}
+  constructor(
+    private readonly notificationService: NotificationService,
+    private readonly authorizationService: AuthorizationService,
+  ) {}
 
   /**
    * Send a notification
@@ -69,8 +74,15 @@ export class NotificationController {
   })
   @ApiResponse({ status: 400, description: 'Invalid input' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async send(@Body() dto: CreateNotificationDto): Promise<NotificationResponseDto> {
-    const notification = await this.notificationService.send(dto);
+  async send(
+    @Body() dto: CreateNotificationDto,
+    @CurrentUser() user: User,
+  ): Promise<NotificationResponseDto> {
+    // Sending to someone else is reserved for holders of notification:send (admins)
+    if (dto.userId !== user.id && !(await this.authorizationService.hasPermission(user.id, 'notification:send'))) {
+      throw new ForbiddenException('You can only send notifications to yourself');
+    }
+    const notification = await this.notificationService.send(dto, user.id);
     return plainToInstance(NotificationResponseDto, notification, {
       excludeExtraneousValues: true,
     });
