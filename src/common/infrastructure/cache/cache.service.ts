@@ -54,7 +54,7 @@ export class CacheService {
         this.logger.debug(`Cache MISS: ${key}`);
       }
 
-      return value;
+      return (value ?? undefined) as T | undefined;
     } catch (error) {
       this.logger.error(`Cache GET error for key "${key}": ${error.message}`, error.stack);
       this.handleRedisError(error);
@@ -113,10 +113,16 @@ export class CacheService {
       // This is a simplified implementation
       this.logger.debug(`Cache DEL pattern: ${pattern}`);
 
-      // For cache-manager v5+, we need to use store directly
-      const store = (this.cacheManager as any).store;
-      if (store && typeof store.keys === 'function') {
-        const keys = await store.keys(pattern);
+      // cache-manager v6: iterate the first Keyv store and match keys against the glob
+      const store = (this.cacheManager as any).stores?.[0];
+      if (store && typeof store.iterator === 'function') {
+        const regex = new RegExp(
+          '^' + pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$',
+        );
+        const keys: string[] = [];
+        for await (const [key] of store.iterator()) {
+          if (regex.test(key)) keys.push(key);
+        }
         await Promise.all(keys.map((key: string) => this.cacheManager.del(key)));
         this.logger.debug(`Cache DEL pattern "${pattern}" - deleted ${keys.length} keys`);
       } else {
@@ -136,7 +142,7 @@ export class CacheService {
    */
   async reset(): Promise<void> {
     try {
-      await this.cacheManager.reset();
+      await this.cacheManager.clear();
       this.logger.warn('Cache RESET: All cache cleared');
     } catch (error) {
       this.logger.error(`Cache RESET error: ${error.message}`, error.stack);

@@ -1,7 +1,8 @@
 import { Module, Global } from '@nestjs/common';
 import { CacheModule as NestCacheModule } from '@nestjs/cache-manager';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { redisStore } from 'cache-manager-redis-store';
+import KeyvRedis from '@keyv/redis';
+import { Keyv } from 'keyv';
 import { CacheService } from './cache.service';
 
 /**
@@ -57,33 +58,25 @@ import { CacheService } from './cache.service';
         if (nodeEnv === 'development' && !redisHost) {
           return {
             ttl: ttl * 1000, // milliseconds
-            max: 100, // Maximum number of items in memory cache
           };
         }
 
-        // Production: Use Redis store
+        // Redis-backed Keyv store (cache-manager v6)
+        const auth = redisPassword ? `:${encodeURIComponent(redisPassword)}@` : '';
+        const redisStore = new KeyvRedis(
+          {
+            url: `redis://${auth}${redisHost}:${redisPort}/${redisDb}`,
+            socket: {
+              connectTimeout: 5000,
+              reconnectStrategy: (retries: number) =>
+                retries > 3 ? false : Math.min(retries * 100, 1000),
+            },
+          },
+          { throwOnConnectError: false, throwErrors: false },
+        );
         return {
-          store: redisStore as any,
-          host: redisHost,
-          port: redisPort,
-          password: redisPassword,
-          db: redisDb,
+          stores: [new Keyv({ store: redisStore, namespace: 'tm' })],
           ttl: ttl * 1000, // milliseconds
-          // Connection retry strategy
-          retryStrategy: (times: number) => {
-            if (times > 3) {
-              // After 3 attempts, stop retrying and degrade to in-memory
-              console.error('Redis connection failed after 3 attempts - degrading to in-memory cache');
-              return undefined; // Stop retrying
-            }
-            // Exponential backoff: 100ms, 200ms, 400ms
-            return Math.min(times * 100, 1000);
-          },
-          // Socket connection options
-          socket: {
-            connectTimeout: 5000, // 5 second connection timeout
-            keepAlive: 30000, // 30 second keep-alive
-          },
         };
       },
     }),
