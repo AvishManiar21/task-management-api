@@ -323,6 +323,18 @@ curl -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
   http://localhost:3001/api/v1/tasks
 ```
 
+### Using an API Key
+
+Create a key with `POST /api/v1/api-keys` (the plain key is shown once), then send it in
+`X-API-Key` or as a Bearer token:
+
+```bash
+curl -H "X-API-Key: tmsk_live_..." http://localhost:3001/api/v1/tasks
+```
+
+A key acts as the user who created it, limited to the key's permissions. A key can only be
+given permissions its creator holds, and keys cannot create or change other keys.
+
 ## 🗄️ Database
 
 ### Schema
@@ -463,8 +475,11 @@ src/
 ### Implemented Security Measures
 
 - **Authentication**: OAuth2/OIDC with Auth0
-- **Authorization**: RBAC with fine-grained permissions
-- **Rate Limiting**: Configurable request throttling
+- **Authorization**: RBAC with fine-grained permissions, enforced on every route by a global `PermissionsGuard`
+- **Task rule**: the creator, the assignee, a team lead on the creator's or assignee's team, and admins can edit or transition a task; only the creator and admins can delete it; observers are read-only
+- **Ownership**: webhook subscriptions, deliveries and API keys are visible only to their owner (others get 404)
+- **Webhook SSRF protection**: targets must be HTTPS and resolve to public addresses, checked on save and before every delivery; redirects are not followed
+- **Rate Limiting**: per IP and route (`RATE_LIMIT_PER_ROUTE`, default 100/min); registration is limited to 5/min
 - **Input Validation**: class-validator with DTOs
 - **SQL Injection Prevention**: Parameterized queries (TypeORM)
 - **XSS Prevention**: Output encoding
