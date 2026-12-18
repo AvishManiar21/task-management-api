@@ -1,3 +1,4 @@
+import { ToBoolean } from '@common/validation/to-boolean.decorator';
 import { IsUrl, IsArray, IsEnum, IsOptional, IsString, IsBoolean, MaxLength, ArrayMinSize } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { EventType } from '../../enums/event-type.enum';
@@ -51,6 +52,7 @@ export class UpdateWebhookSubscriptionDto {
     example: true,
   })
   @IsOptional()
+  @ToBoolean()
   @IsBoolean()
   isActive?: boolean;
 

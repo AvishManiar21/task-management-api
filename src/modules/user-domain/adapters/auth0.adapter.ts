@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadGatewayException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ManagementClient } from 'auth0';
 import { ConfigService } from '@common/config/config.service';
 import { LoggerService } from '@common/infrastructure/logging/logger.service';
@@ -132,10 +132,10 @@ export class Auth0Adapter {
 
       // Check for known error codes
       if (error.statusCode === 409 || error.message?.includes('already exists')) {
-        throw new Error(`Email ${email} is already registered`);
+        throw new ConflictException(`Email ${email} is already registered`);
       }
 
-      throw new Error(`Auth0 user creation failed: ${error.message}`);
+      throw new BadGatewayException('Auth0 user creation failed');
     }
   }
 
@@ -175,10 +175,10 @@ export class Auth0Adapter {
       this.logger.error('Failed to get user from Auth0', error.stack, { auth0Id });
 
       if (error.statusCode === 404) {
-        throw new Error(`User ${auth0Id} not found in Auth0`);
+        throw new NotFoundException(`User ${auth0Id} not found in Auth0`);
       }
 
-      throw new Error(`Auth0 API error: ${error.message}`);
+      throw new BadGatewayException('Auth0 API error');
     }
   }
 
@@ -229,7 +229,7 @@ export class Auth0Adapter {
 
       this.logger.error('Failed to update user in Auth0', error.stack, { auth0Id });
 
-      throw new Error(`Auth0 user update failed: ${error.message}`);
+      throw new BadGatewayException('Auth0 user update failed');
     }
   }
 
@@ -273,7 +273,7 @@ export class Auth0Adapter {
 
       this.logger.error('Failed to deactivate user in Auth0', error.stack, { auth0Id });
 
-      throw new Error(`Auth0 user deactivation failed: ${error.message}`);
+      throw new BadGatewayException('Auth0 user deactivation failed');
     }
   }
 
@@ -315,7 +315,7 @@ export class Auth0Adapter {
 
       this.logger.error('Failed to reactivate user in Auth0', error.stack, { auth0Id });
 
-      throw new Error(`Auth0 user reactivation failed: ${error.message}`);
+      throw new BadGatewayException('Auth0 user reactivation failed');
     }
   }
 
@@ -365,7 +365,7 @@ export class Auth0Adapter {
         return;
       }
 
-      throw new Error(`Auth0 user deletion failed: ${error.message}`);
+      throw new BadGatewayException('Auth0 user deletion failed');
     }
   }
 

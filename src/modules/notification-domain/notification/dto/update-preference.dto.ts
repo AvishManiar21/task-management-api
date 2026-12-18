@@ -1,3 +1,4 @@
+import { ToBoolean } from '@common/validation/to-boolean.decorator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsOptional, IsBoolean, IsArray, IsString } from 'class-validator';
 
@@ -10,6 +11,7 @@ export class UpdatePreferenceDto {
     example: true,
   })
   @IsOptional()
+  @ToBoolean()
   @IsBoolean()
   emailEnabled?: boolean;
 
@@ -18,6 +20,7 @@ export class UpdatePreferenceDto {
     example: true,
   })
   @IsOptional()
+  @ToBoolean()
   @IsBoolean()
   inAppEnabled?: boolean;
 
