@@ -1,3 +1,5 @@
+import { AuthGuard } from '../guards/auth.guard';
+import { PermissionsGuard } from '../guards/permissions.guard';
 import { Test, TestingModule } from '@nestjs/testing';
 import { HttpStatus } from '@nestjs/common';
 import { UserController } from './user.controller';
@@ -64,7 +66,12 @@ describe('UserController', () => {
         { provide: RoleService, useValue: mockRoleService },
         { provide: TeamService, useValue: mockTeamService },
       ],
-    }).compile();
+    })
+      .overrideGuard(AuthGuard)
+      .useValue({ canActivate: () => true })
+      .overrideGuard(PermissionsGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = module.get<UserController>(UserController);
     userService = module.get(UserService);
@@ -133,7 +140,7 @@ describe('UserController', () => {
       };
       const currentUser = createMockUser({ id: userId });
       const updatedUser = { ...currentUser, ...dto };
-      userService.updateProfile.mockResolvedValue(updatedUser);
+      userService.updateProfile.mockResolvedValue(updatedUser as User);
 
       // Act
       const result = await controller.updateProfile(userId, dto, currentUser);

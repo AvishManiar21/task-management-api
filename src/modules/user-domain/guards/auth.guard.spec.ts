@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { AuthGuard } from './auth.guard';
 import { ConfigService } from '@common/config/config.service';
 import { CacheService } from '@common/infrastructure/cache/cache.service';
@@ -45,7 +46,9 @@ describe('AuthGuard', () => {
       switchToHttp: () => ({
         getRequest: () => mockRequest,
       }),
-    } as ExecutionContext;
+      getHandler: () => jest.fn(),
+      getClass: () => class {},
+    } as unknown as ExecutionContext;
   };
 
   beforeEach(async () => {
@@ -72,6 +75,7 @@ describe('AuthGuard', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthGuard,
+        { provide: Reflector, useValue: { getAllAndOverride: jest.fn().mockReturnValue(false) } },
         { provide: ConfigService, useValue: mockConfigService },
         { provide: CacheService, useValue: mockCacheService },
         { provide: UserService, useValue: mockUserService },
@@ -150,7 +154,7 @@ describe('AuthGuard', () => {
 
       // Act & Assert
       await expect(guard.canActivate(context)).rejects.toThrow(UnauthorizedException);
-      await expect(guard.canActivate(context)).rejects.toThrow('Invalid authentication token');
+      await expect(guard.canActivate(context)).rejects.toThrow('User not found in local database');
     });
 
     it('should throw UnauthorizedException if user is deactivated', async () => {
@@ -235,7 +239,9 @@ describe('AuthGuard', () => {
         switchToHttp: () => ({
           getRequest: () => mockRequest,
         }),
-      } as ExecutionContext;
+        getHandler: () => jest.fn(),
+        getClass: () => class {},
+      } as unknown as ExecutionContext;
       const user = createMockUser();
 
       const mockPayload = { sub: user.auth0Id };
@@ -283,6 +289,48 @@ describe('AuthGuard', () => {
           algorithms: ['RS256'],
         }),
       );
+    });
+  });
+
+  describe('AUTH_DEV_BYPASS', () => {
+    const originalEnv = { ...process.env };
+
+    afterEach(() => {
+      process.env = { ...originalEnv };
+    });
+
+    it('loads the seeded dev user without a token when enabled outside production', async () => {
+      process.env.AUTH_DEV_BYPASS = 'true';
+      process.env.NODE_ENV = 'development';
+      const devUser = createMockUser({ auth0Id: 'auth0|dev-local' });
+      cacheService.get.mockResolvedValue(null);
+      userService.getUserByAuth0Id.mockResolvedValue(devUser);
+      const mockRequest: any = { headers: {} };
+      const context = {
+        switchToHttp: () => ({ getRequest: () => mockRequest }),
+        getHandler: () => jest.fn(),
+        getClass: () => class {},
+      } as unknown as ExecutionContext;
+
+      await expect(guard.canActivate(context)).resolves.toBe(true);
+      expect(userService.getUserByAuth0Id).toHaveBeenCalledWith('auth0|dev-local');
+      expect(mockRequest.user).toEqual(devUser);
+    });
+
+    it('refuses the bypass in production', async () => {
+      process.env.AUTH_DEV_BYPASS = 'true';
+      process.env.NODE_ENV = 'production';
+      const context = createMockExecutionContext();
+
+      await expect(guard.canActivate(context)).rejects.toThrow('AUTH_DEV_BYPASS is not allowed in production');
+    });
+
+    it('requires a token when the bypass is not enabled, whatever NODE_ENV is', async () => {
+      delete process.env.AUTH_DEV_BYPASS;
+      process.env.NODE_ENV = 'staging';
+      const context = createMockExecutionContext();
+
+      await expect(guard.canActivate(context)).rejects.toThrow('Missing authorization token');
     });
   });
 });
