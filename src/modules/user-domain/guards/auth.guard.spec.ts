@@ -279,6 +279,7 @@ describe('AuthGuard', () => {
         expect.objectContaining({
           href: 'https://test.auth0.com/.well-known/jwks.json',
         }),
+        expect.objectContaining({ cacheMaxAge: expect.any(Number) }),
       );
       expect(jose.jwtVerify).toHaveBeenCalledWith(
         validToken,
@@ -289,6 +290,82 @@ describe('AuthGuard', () => {
           algorithms: ['RS256'],
         }),
       );
+    });
+  });
+
+  describe('JWKS caching', () => {
+    it('should create the remote key set once and reuse it across requests', async () => {
+      const user = createMockUser();
+      (jose.createRemoteJWKSet as jest.Mock).mockClear().mockReturnValue({});
+      (jose.jwtVerify as jest.Mock).mockClear().mockResolvedValue({ payload: { sub: user.auth0Id } });
+      cacheService.get.mockResolvedValue(null);
+      userService.getUserByAuth0Id.mockResolvedValue(user);
+
+      await guard.canActivate(createMockExecutionContext('Bearer a.b.c'));
+      await guard.canActivate(createMockExecutionContext('Bearer d.e.f'));
+      await guard.canActivate(createMockExecutionContext('Bearer g.h.i'));
+
+      expect(jose.createRemoteJWKSet).toHaveBeenCalledTimes(1);
+      expect(jose.jwtVerify).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  describe('API key authentication', () => {
+    const plainKey = `tmsk_live_${'a'.repeat(64)}`;
+    let validateApiKey: jest.Mock;
+
+    const contextWithHeaders = (headers: Record<string, string>) => {
+      const request: any = { headers };
+      const context = {
+        switchToHttp: () => ({ getRequest: () => request }),
+        getHandler: () => jest.fn(),
+        getClass: () => class {},
+      } as unknown as ExecutionContext;
+      return { context, request };
+    };
+
+    beforeEach(() => {
+      validateApiKey = jest.fn();
+      jest.spyOn((guard as any).moduleRef, 'get').mockReturnValue({ validateApiKey });
+      (jose.jwtVerify as jest.Mock).mockClear();
+    });
+
+    it('should authenticate with the X-API-Key header as the key owner, scoped to the key', async () => {
+      const owner = createMockUser({ id: 'owner-1' });
+      validateApiKey.mockResolvedValue({ id: 'key-1', createdBy: 'owner-1', permissions: ['task:read'] });
+      userService.getUserById.mockResolvedValue(owner);
+      const { context, request } = contextWithHeaders({ 'x-api-key': plainKey });
+
+      await expect(guard.canActivate(context)).resolves.toBe(true);
+
+      expect(validateApiKey).toHaveBeenCalledWith(plainKey);
+      expect(request.user).toEqual(owner);
+      expect(request.apiKey).toEqual({ id: 'key-1', permissions: ['task:read'] });
+      expect(jose.jwtVerify).not.toHaveBeenCalled();
+    });
+
+    it('should accept an API key sent as a Bearer token', async () => {
+      validateApiKey.mockResolvedValue({ id: 'key-1', createdBy: 'owner-1', permissions: ['task:read'] });
+      userService.getUserById.mockResolvedValue(createMockUser({ id: 'owner-1' }));
+      const { context } = contextWithHeaders({ authorization: `Bearer ${plainKey}` });
+
+      await expect(guard.canActivate(context)).resolves.toBe(true);
+      expect(validateApiKey).toHaveBeenCalledWith(plainKey);
+    });
+
+    it('should reject an invalid API key with 401', async () => {
+      validateApiKey.mockRejectedValue(new UnauthorizedException('Invalid API key'));
+      const { context } = contextWithHeaders({ 'x-api-key': plainKey });
+
+      await expect(guard.canActivate(context)).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('should reject a key whose owner is inactive', async () => {
+      validateApiKey.mockResolvedValue({ id: 'key-1', createdBy: 'owner-1', permissions: ['*'] });
+      userService.getUserById.mockResolvedValue(createMockUser({ id: 'owner-1', isActive: false }));
+      const { context } = contextWithHeaders({ 'x-api-key': plainKey });
+
+      await expect(guard.canActivate(context)).rejects.toThrow('API key owner is not active');
     });
   });
 

@@ -2,11 +2,14 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { AuthorizationService } from '@modules/user-domain/authorization/authorization.service';
+import { ApiKeyValidator } from '@modules/user-domain/guards/api-key-validator';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { randomBytes } from 'crypto';
+import { IsNull, Repository } from 'typeorm';
+import { createHash, randomBytes } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import { LoggerService } from '@common/infrastructure/logging/logger.service';
 import { ApiKey } from '../api-key.entity';
@@ -56,7 +59,7 @@ import { UpdateApiKeyDto } from '../dto/update-api-key.dto';
  * @see ApiKey
  */
 @Injectable()
-export class ApiKeyService {
+export class ApiKeyService implements ApiKeyValidator {
   private readonly logger = new LoggerService();
   private readonly SALT_ROUNDS = 10;
   private readonly KEY_LENGTH = 32; // 32 bytes = 64 hex chars
@@ -64,6 +67,7 @@ export class ApiKeyService {
   constructor(
     @InjectRepository(ApiKey)
     private readonly apiKeyRepo: Repository<ApiKey>,
+    private readonly authorizationService: AuthorizationService,
   ) {
     this.logger.setContext('ApiKeyService');
   }
@@ -96,6 +100,7 @@ export class ApiKeyService {
     if (!dto.permissions || dto.permissions.length === 0) {
       throw new BadRequestException('At least one permission is required');
     }
+    await this.assertCanGrant(dto.permissions, userId);
 
     // Validate expiry date
     if (dto.expiresAt && new Date(dto.expiresAt) <= new Date()) {
@@ -115,6 +120,7 @@ export class ApiKeyService {
     const apiKey = this.apiKeyRepo.create({
       name: dto.name,
       keyHash,
+      keyLookup: ApiKeyService.lookupHash(plainKey),
       prefix,
       permissions: dto.permissions,
       description: dto.description || null,
@@ -148,41 +154,77 @@ export class ApiKeyService {
    */
   async validateApiKey(plainKey: string): Promise<ApiKey> {
     // Extract prefix (e.g., "tmsk_live_")
-    const prefixMatch = plainKey.match(/^(tmsk_[a-z]+_)/);
+    const prefixMatch = plainKey.match(/^(tmsk_[a-z]+_)[0-9a-f]{64}$/);
     if (!prefixMatch) {
       throw new UnauthorizedException('Invalid API key format');
     }
-
     const prefix = prefixMatch[1];
 
-    // Find all keys with matching prefix
-    const candidateKeys = await this.apiKeyRepo.find({
-      where: { prefix, isActive: true },
+    // One indexed lookup; keys from before the lookup column existed fall back to a prefix scan
+    let candidates = await this.apiKeyRepo.find({
+      where: { keyLookup: ApiKeyService.lookupHash(plainKey), isActive: true },
     });
-
-    if (candidateKeys.length === 0) {
-      throw new UnauthorizedException('Invalid API key');
+    if (candidates.length === 0) {
+      candidates = await this.apiKeyRepo.find({ where: { prefix, isActive: true, keyLookup: IsNull() } });
     }
 
-    // Try to match hash
-    for (const candidate of candidateKeys) {
-      const isMatch = await bcrypt.compare(plainKey, candidate.keyHash);
-      if (isMatch) {
-        // Check if expired
+    for (const candidate of candidates) {
+      if (await bcrypt.compare(plainKey, candidate.keyHash)) {
         if (candidate.isExpired()) {
           throw new UnauthorizedException('API key has expired');
         }
-
-        // Update last used timestamp
-        candidate.updateLastUsedAt();
-        await this.apiKeyRepo.save(candidate);
-
-        this.logger.log('API key validated', { id: candidate.id, name: candidate.name });
+        await this.apiKeyRepo.update(candidate.id, {
+          lastUsedAt: new Date(),
+          keyLookup: ApiKeyService.lookupHash(plainKey),
+        });
         return candidate;
       }
     }
 
     throw new UnauthorizedException('Invalid API key');
+  }
+
+  /** SHA-256 of the plain key, for the indexed lookup column */
+  private static lookupHash(plainKey: string): string {
+    return createHash('sha256').update(plainKey).digest('hex');
+  }
+
+  /**
+   * A key may only carry permissions its creator holds, so it can never do
+   * more than the user who made it.
+   */
+  private async assertCanGrant(permissions: string[], userId: string): Promise<void> {
+    const format = /^(\*|\*:\*|[a-z_]+:(\*|[a-z_]+))$/;
+    const malformed = permissions.filter((p) => !format.test(p));
+    if (malformed.length > 0) {
+      throw new BadRequestException(`Invalid permissions: ${malformed.join(', ')} (expected resource:action)`);
+    }
+
+    const notHeld: string[] = [];
+    for (const permission of permissions) {
+      const required = permission === '*' ? '*:*' : permission;
+      const held =
+        required === '*:*'
+          ? await this.authorizationService.isAdmin(userId)
+          : await this.authorizationService.hasPermission(userId, required);
+      if (!held) {
+        notHeld.push(permission);
+      }
+    }
+    if (notHeld.length > 0) {
+      throw new ForbiddenException(`You cannot grant permissions you do not have: ${notHeld.join(', ')}`);
+    }
+  }
+
+  /**
+   * Load a key owned by the user. Someone else's key is reported as not found.
+   */
+  private async getOwnedKey(id: string, userId: string): Promise<ApiKey> {
+    const apiKey = await this.apiKeyRepo.findOne({ where: { id } });
+    if (!apiKey || apiKey.createdBy !== userId) {
+      throw new NotFoundException(`API key ${id} not found`);
+    }
+    return apiKey;
   }
 
   /**
@@ -196,15 +238,7 @@ export class ApiKeyService {
   async updateApiKey(id: string, dto: UpdateApiKeyDto, userId: string): Promise<ApiKey> {
     this.logger.log('Updating API key', { id, userId });
 
-    const apiKey = await this.apiKeyRepo.findOne({ where: { id } });
-    if (!apiKey) {
-      throw new NotFoundException(`API key ${id} not found`);
-    }
-
-    // Check ownership
-    if (apiKey.createdBy !== userId) {
-      throw new BadRequestException('You can only update your own API keys');
-    }
+    const apiKey = await this.getOwnedKey(id, userId);
 
     // Update fields
     if (dto.name !== undefined) {
@@ -215,6 +249,7 @@ export class ApiKeyService {
       if (dto.permissions.length === 0) {
         throw new BadRequestException('At least one permission is required');
       }
+      await this.assertCanGrant(dto.permissions, userId);
       apiKey.permissions = dto.permissions;
     }
 
@@ -245,12 +280,8 @@ export class ApiKeyService {
    * @param id - API key ID
    * @returns API key (without hash)
    */
-  async getApiKey(id: string): Promise<ApiKey> {
-    const apiKey = await this.apiKeyRepo.findOne({ where: { id } });
-    if (!apiKey) {
-      throw new NotFoundException(`API key ${id} not found`);
-    }
-    return apiKey;
+  async getApiKey(id: string, userId: string): Promise<ApiKey> {
+    return this.getOwnedKey(id, userId);
   }
 
   /**
@@ -275,15 +306,7 @@ export class ApiKeyService {
   async revokeApiKey(id: string, userId: string): Promise<void> {
     this.logger.log('Revoking API key', { id, userId });
 
-    const apiKey = await this.apiKeyRepo.findOne({ where: { id } });
-    if (!apiKey) {
-      throw new NotFoundException(`API key ${id} not found`);
-    }
-
-    // Check ownership
-    if (apiKey.createdBy !== userId) {
-      throw new BadRequestException('You can only revoke your own API keys');
-    }
+    const apiKey = await this.getOwnedKey(id, userId);
 
     apiKey.revoke();
     await this.apiKeyRepo.save(apiKey);
@@ -300,15 +323,7 @@ export class ApiKeyService {
   async deleteApiKey(id: string, userId: string): Promise<void> {
     this.logger.log('Deleting API key', { id, userId });
 
-    const apiKey = await this.apiKeyRepo.findOne({ where: { id } });
-    if (!apiKey) {
-      throw new NotFoundException(`API key ${id} not found`);
-    }
-
-    // Check ownership
-    if (apiKey.createdBy !== userId) {
-      throw new BadRequestException('You can only delete your own API keys');
-    }
+    const apiKey = await this.getOwnedKey(id, userId);
 
     await this.apiKeyRepo.remove(apiKey);
     this.logger.log('API key deleted', { id });
@@ -368,13 +383,14 @@ export class ApiKeyService {
    * @param days - Number of days to look ahead
    * @returns List of expiring API keys
    */
-  async findExpiringKeys(days = 30): Promise<ApiKey[]> {
+  async findExpiringKeys(userId: string, days = 30): Promise<ApiKey[]> {
     const now = new Date();
     const futureDate = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
 
     return this.apiKeyRepo
       .createQueryBuilder('apiKey')
       .where('apiKey.is_active = :isActive', { isActive: true })
+      .andWhere('apiKey.created_by = :userId', { userId })
       .andWhere('apiKey.expires_at IS NOT NULL')
       .andWhere('apiKey.expires_at > :now', { now })
       .andWhere('apiKey.expires_at <= :futureDate', { futureDate })
@@ -387,13 +403,14 @@ export class ApiKeyService {
    * @param days - Number of days to look back
    * @returns List of unused API keys
    */
-  async findUnusedKeys(days = 90): Promise<ApiKey[]> {
+  async findUnusedKeys(userId: string, days = 90): Promise<ApiKey[]> {
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - days);
 
     return this.apiKeyRepo
       .createQueryBuilder('apiKey')
       .where('apiKey.is_active = :isActive', { isActive: true })
+      .andWhere('apiKey.created_by = :userId', { userId })
       .andWhere(
         '(apiKey.last_used_at IS NULL OR apiKey.last_used_at < :cutoffDate)',
         { cutoffDate },

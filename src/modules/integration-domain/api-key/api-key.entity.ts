@@ -71,6 +71,14 @@ export class ApiKey {
   keyHash: string;
 
   /**
+   * SHA-256 of the plain key, used to find the key in one indexed lookup.
+   * Safe because keys carry 256 bits of randomness; the bcrypt hash above is
+   * still verified. Null for keys created before this column existed.
+   */
+  @Column({ type: 'varchar', length: 64, nullable: true, name: 'key_lookup', select: false })
+  keyLookup: string | null;
+
+  /**
    * Key prefix for identification
    * Format: tms_live_* for production, tms_test_* for testing
    * Stored separately to allow prefix-based lookups
