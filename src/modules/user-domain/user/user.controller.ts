@@ -7,7 +7,7 @@ import {
   Body,
   Param,
   Query,
-  UseGuards,
+  ForbiddenException,
   HttpCode,
   HttpStatus,
   ParseUUIDPipe,
@@ -16,8 +16,9 @@ import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagg
 import { UserService } from './user.service';
 import { RoleService } from '../authorization/role.service';
 import { TeamService } from '../team/team.service';
-import { AuthGuard } from '../guards/auth.guard';
-import { PermissionsGuard } from '../guards/permissions.guard';
+import { AuthorizationService } from '../authorization/authorization.service';
+import { Public } from '../decorators/public.decorator';
+import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../decorators/current-user.decorator';
 import { Permissions } from '../decorators/permissions.decorator';
 import { RegisterUserDto } from './dto/register-user.dto';
@@ -59,6 +60,7 @@ export class UserController {
     private readonly userService: UserService,
     private readonly roleService: RoleService,
     private readonly teamService: TeamService,
+    private readonly authorizationService: AuthorizationService,
   ) {}
 
   /**
@@ -71,6 +73,8 @@ export class UserController {
    * @see US-041 (Register New User)
    */
   @Post('register')
+  @Public() // sign-up must work without an account
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Register new user', description: 'Create a new user account with Auth0 integration' })
   @ApiResponse({ status: 201, description: 'User registered successfully', type: UserResponseDto })
@@ -90,7 +94,6 @@ export class UserController {
    * @returns User profile
    */
   @Get('me')
-  @UseGuards(AuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get current user profile', description: 'Get authenticated user profile' })
   @ApiResponse({ status: 200, description: 'User profile', type: UserResponseDto })
@@ -110,7 +113,6 @@ export class UserController {
    * @see US-046 (Assign User to Team)
    */
   @Post('teams')
-  @UseGuards(AuthGuard, PermissionsGuard)
   @Permissions('team:create')
   @ApiBearerAuth()
   @HttpCode(HttpStatus.CREATED)
@@ -132,7 +134,7 @@ export class UserController {
    * @returns Array of teams
    */
   @Get('teams')
-  @UseGuards(AuthGuard)
+  @Permissions('team:read')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get all teams', description: 'Get list of all teams' })
   @ApiResponse({ status: 200, description: 'Teams list' })
@@ -151,7 +153,7 @@ export class UserController {
    * @returns User profile
    */
   @Get(':id')
-  @UseGuards(AuthGuard)
+  @Permissions('user:read')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get user by ID', description: 'Get user profile by ID' })
   @ApiResponse({ status: 200, description: 'User profile', type: UserResponseDto })
@@ -177,7 +179,6 @@ export class UserController {
    * @see US-043 (Edit User Profile)
    */
   @Put(':id')
-  @UseGuards(AuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update user profile', description: 'Update user profile (own or admin)' })
   @ApiResponse({ status: 200, description: 'User updated successfully', type: UserResponseDto })
@@ -189,8 +190,10 @@ export class UserController {
     @Body() dto: UpdateUserProfileDto,
     @CurrentUser() currentUser: User,
   ): Promise<UserResponseDto> {
-    // Authorization check: User can update own profile OR admin can update any
-    // This is handled in the service layer via AuthorizationService.canUpdateUser()
+    // Users may edit their own profile; editing someone else's needs user:update
+    if (!(await this.authorizationService.canUpdateUser(currentUser.id, id))) {
+      throw new ForbiddenException('You can only update your own profile');
+    }
 
     const user = await this.userService.updateProfile(id, dto);
     return plainToInstance(UserResponseDto, user, { excludeExtraneousValues: true });
@@ -208,7 +211,6 @@ export class UserController {
    * @see US-044 (Deactivate User Account)
    */
   @Delete(':id')
-  @UseGuards(AuthGuard, PermissionsGuard)
   @Permissions('user:delete')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Deactivate user', description: 'Deactivate user account (admin only, reversible)' })
@@ -237,7 +239,7 @@ export class UserController {
    * @see US-045 (Search Users)
    */
   @Get()
-  @UseGuards(AuthGuard)
+  @Permissions('user:read')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Search users',
@@ -280,7 +282,6 @@ export class UserController {
    */
   @Post(':id/roles')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @UseGuards(AuthGuard, PermissionsGuard)
   @Permissions('user:manage_roles')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Assign role to user', description: 'Assign role to user (admin only)' })
@@ -308,7 +309,6 @@ export class UserController {
    */
   @Delete(':id/roles/:roleId')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @UseGuards(AuthGuard, PermissionsGuard)
   @Permissions('user:manage_roles')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Revoke role from user', description: 'Revoke role from user (admin only)' })
@@ -338,7 +338,6 @@ export class UserController {
    * @see US-046 (Assign User to Team)
    */
   @Post(':id/team')
-  @UseGuards(AuthGuard, PermissionsGuard)
   @Permissions('team:assign_members')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Assign user to team', description: 'Assign user to team (requires permission)' })
@@ -368,7 +367,7 @@ export class UserController {
    * @see US-048 (User Activity Dashboard)
    */
   @Get(':id/activity')
-  @UseGuards(AuthGuard)
+  @Permissions('user:read')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get user activity dashboard', description: 'Get user activity metrics (placeholder)' })
   @ApiResponse({ status: 200, description: 'User activity data' })
@@ -400,7 +399,7 @@ export class UserController {
    * @returns Array of roles
    */
   @Get(':id/roles')
-  @UseGuards(AuthGuard)
+  @Permissions('role:read')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get user roles', description: 'Get all roles assigned to user' })
   @ApiResponse({ status: 200, description: 'User roles' })

@@ -193,6 +193,26 @@ export class AuthorizationService {
   }
 
   /**
+   * Names of the roles a user holds (e.g. ['MEMBER', 'TEAM_LEAD'])
+   *
+   * @param userId - User ID
+   */
+  async getUserRoleNames(userId: string): Promise<string[]> {
+    const roles = await this.userRoleRepo.findRolesByUserId(userId);
+    return roles.map((role) => role.name);
+  }
+
+  /**
+   * Whether the user is an administrator (holds the *:* wildcard)
+   *
+   * @param userId - User ID
+   */
+  async isAdmin(userId: string): Promise<boolean> {
+    const permissions = await this.getUserPermissions(userId);
+    return permissions.includes('*:*');
+  }
+
+  /**
    * Check if user can update another user (Resource-Level Authorization)
    *
    * Authorization Rules:

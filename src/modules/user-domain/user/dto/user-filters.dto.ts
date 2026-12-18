@@ -1,5 +1,5 @@
+import { ToBoolean } from '@common/validation/to-boolean.decorator';
 import { IsOptional, IsString, IsBoolean, IsUUID } from 'class-validator';
-import { Transform } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
 /**
@@ -28,7 +28,7 @@ export class UserFiltersDto {
     example: '550e8400-e29b-41d4-a716-446655440000',
   })
   @IsOptional()
-  @IsUUID('4', { message: 'Team ID must be a valid UUID' })
+  @IsUUID('loose', { message: 'Team ID must be a valid UUID' })
   teamId?: string;
 
   @ApiPropertyOptional({
@@ -37,11 +37,7 @@ export class UserFiltersDto {
     default: true,
   })
   @IsOptional()
-  @Transform(({ value }) => {
-    if (value === 'true') return true;
-    if (value === 'false') return false;
-    return value;
-  })
+  @ToBoolean()
   @IsBoolean()
   isActive?: boolean;
 }

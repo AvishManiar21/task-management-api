@@ -133,6 +133,12 @@ import { DatabaseModule } from '@common/infrastructure/database/database.module'
       useClass: AuthGuard,
     },
 
+    // Then enforce @Permissions() on every route (runs after AuthGuard)
+    {
+      provide: APP_GUARD,
+      useClass: PermissionsGuard,
+    },
+
     // Auth0 Management Client factory
     {
       provide: ManagementClient,
