@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, HttpStatus, VERSION_NEUTRAL } from '@nestjs/common';
+import { Controller, Get, HttpCode, HttpStatus, ServiceUnavailableException, VERSION_NEUTRAL } from '@nestjs/common';
 import { HealthCheckService, HealthCheckResult, HealthStatus } from './health-check.service';
 import { CacheService } from '../cache/cache.service';
 import { Public } from '@modules/user-domain/decorators/public.decorator';
@@ -102,7 +102,8 @@ export class HealthController {
     // Return HTTP 503 if service is unhealthy
     // Return HTTP 200 for healthy or degraded (degraded = cache down, but database OK)
     if (result.status === HealthStatus.UNHEALTHY) {
-      throw new Error('Service is not ready');
+      // 503 with the dependency report, so probes and operators can see what is down
+      throw new ServiceUnavailableException(result);
     }
 
     return result;
