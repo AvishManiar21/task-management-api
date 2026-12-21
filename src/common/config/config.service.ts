@@ -289,9 +289,18 @@ export class ConfigService {
    *
    * @returns CORS configuration
    */
-  getCorsConfig() {
+  getCorsConfig(): { origins: true | string[]; credentials: boolean } {
+    const origins = this.nestConfig
+      .get<string>('CORS_ORIGINS', '*')
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean);
+
     return {
-      origins: this.nestConfig.get<string>('CORS_ORIGINS', '*').split(','),
+      // The cors middleware matches list entries literally, so a '*' entry
+      // never matched and no Access-Control-Allow-Origin header was sent.
+      // `true` reflects the request origin, which is what '*' is meant to allow.
+      origins: origins.length === 0 || origins.includes('*') ? true : origins,
       credentials: this.nestConfig.get<string>('CORS_CREDENTIALS', 'true') === 'true',
     };
   }
