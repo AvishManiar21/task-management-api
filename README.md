@@ -279,6 +279,16 @@ http://localhost:3001/api/docs
 - `GET /api/health/deep` - Deep health check
 - `GET /api/metrics` - Prometheus metrics
 
+## ☁️ Deploying to Render
+
+`render.yaml` is a Render Blueprint that creates the API web service, a PostgreSQL database and a Key Value (Redis) instance.
+
+1. In the Render dashboard choose **New > Blueprint** and pick this repository.
+2. Fill in the values Render asks for: `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET` and `CORS_ORIGINS`. The dev login bypass is refused in production, so a real Auth0 tenant is required.
+3. Deploy. Migrations (including the RBAC seed data) run before the server starts.
+
+The Blueprint uses free plans: the web service sleeps when idle and the free database expires after 30 days. On a paid plan, move `npm run migration:run` from `startCommand` to `preDeployCommand`.
+
 ## 🔐 Authentication
 
 ### Getting an Access Token
