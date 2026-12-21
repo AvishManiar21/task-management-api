@@ -5,8 +5,6 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   OneToMany,
-  ManyToOne,
-  JoinColumn,
 } from 'typeorm';
 import { WorkflowState } from './workflow-state.entity';
 import { WorkflowTransition } from './workflow-transition.entity';

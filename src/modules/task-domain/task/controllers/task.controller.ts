@@ -10,7 +10,6 @@ import {
   Query,
   HttpCode,
   HttpStatus,
-  UseGuards,
   ParseIntPipe,
   ParseUUIDPipe,
   ParseBoolPipe,

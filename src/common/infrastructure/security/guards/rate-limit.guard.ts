@@ -164,7 +164,6 @@ export class RateLimitGuard implements CanActivate {
 
     // Get rate limit parameters
     const points = config?.points ?? this.DEFAULT_POINTS;
-    const duration = config?.duration ?? this.DEFAULT_DURATION;
 
     try {
       // Consume 1 point

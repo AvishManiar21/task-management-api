@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ForbiddenException, HttpStatus } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
 import { AuthorizationService } from '../authorization/authorization.service';
 import { UserController } from './user.controller';
 import { UserService } from './user.service';

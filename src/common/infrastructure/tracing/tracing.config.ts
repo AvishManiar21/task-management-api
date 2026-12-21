@@ -3,7 +3,7 @@ import { getNodeAutoInstrumentations } from '@opentelemetry/auto-instrumentation
 import { JaegerExporter } from '@opentelemetry/exporter-jaeger';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION, ATTR_DEPLOYMENT_ENVIRONMENT_NAME } from '@opentelemetry/semantic-conventions';
-import { ParentBasedSampler, TraceIdRatioBasedSampler } from '@opentelemetry/sdk-trace-node';
+import { ConsoleSpanExporter, ParentBasedSampler, TraceIdRatioBasedSampler } from '@opentelemetry/sdk-trace-node';
 import { W3CTraceContextPropagator } from '@opentelemetry/core';
 
 /**
@@ -81,15 +81,12 @@ export function initializeTracing(): NodeSDK | null {
 
     case 'console':
       // Console exporter for debugging
-      const { ConsoleSpanExporter } = require('@opentelemetry/sdk-trace-base');
       traceExporter = new ConsoleSpanExporter();
       console.log('Tracing exporter: Console (development mode)');
       break;
 
     case 'xray':
       // AWS X-Ray exporter (production)
-      const { AWSXRayPropagator } = require('@opentelemetry/propagator-aws-xray');
-      const { AwsInstrumentation } = require('@opentelemetry/instrumentation-aws-sdk');
       // Note: Requires @opentelemetry/exporter-trace-otlp-grpc and AWS X-Ray daemon
       console.warn('AWS X-Ray exporter not yet implemented - falling back to Jaeger');
       traceExporter = new JaegerExporter({
