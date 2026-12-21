@@ -56,6 +56,7 @@ describe('AuthGuard', () => {
       getAuth0Config: jest.fn().mockReturnValue({
         domain: 'test.auth0.com',
         issuer: 'https://test.auth0.com/',
+        jwksUri: 'https://test.auth0.com/.well-known/jwks.json',
         audience: 'https://api.example.com',
         clientId: 'test-client-id',
         clientSecret: 'test-client-secret',
