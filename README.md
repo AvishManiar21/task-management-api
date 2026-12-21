@@ -2,6 +2,10 @@
 
 A comprehensive, production-ready REST API for task management with advanced features including user management, RBAC, workflows, notifications, webhooks, and API key management.
 
+**Live demo:** [API docs (Swagger)](https://task-management-api-lm5q.onrender.com/api/docs) · Health check: [`/health`](https://task-management-api-lm5q.onrender.com/health)
+
+> Hosted on Render's free plan, so the first request after a quiet period can take about a minute while the service wakes up.
+
 ## 🚀 Features
 
 ### Core Features
