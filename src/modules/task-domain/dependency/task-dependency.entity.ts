@@ -62,7 +62,7 @@ export class TaskDependency {
   /**
    * Dependency type
    */
-  @Column({ type: 'enum', enum: DependencyType })
+  @Column({ type: 'enum', enum: DependencyType, name: 'dependency_type' })
   dependencyType: DependencyType;
 
   /**

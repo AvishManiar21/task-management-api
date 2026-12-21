@@ -3,9 +3,7 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import { TeamService } from './team.service';
 import { TeamRepository } from './team.repository';
 import { UserRepository } from '../user/user.repository';
-import { CacheService } from '@common/infrastructure/cache/cache.service';
-import { LoggerService } from '@common/infrastructure/logging/logger.service';
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { TransactionManager } from '@common/infrastructure/database/transaction-manager.service';
 import { Team } from './team.entity';
 import { User } from '../user/user.entity';
 import { CreateTeamDto } from '../user/dto/create-team.dto';
@@ -14,211 +12,158 @@ describe('TeamService', () => {
   let service: TeamService;
   let teamRepo: jest.Mocked<TeamRepository>;
   let userRepo: jest.Mocked<UserRepository>;
-  let cacheService: jest.Mocked<CacheService>;
-  let eventEmitter: jest.Mocked<EventEmitter2>;
+  let em: { save: jest.Mock; softDelete: jest.Mock };
 
-  const createMockTeam = (name: string): Team => ({
-    id: 'team-123',
-    name,
-    description: `${name} team`,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-    deletedAt: null,
-  } as Team);
+  const createMockTeam = (name: string): Team =>
+    ({
+      id: 'team-123',
+      name,
+      description: `${name} team`,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    }) as unknown as Team;
 
-  const createMockUser = (teamId?: string): User => ({
-    id: 'user-123',
-    email: 'test@example.com',
-    teamId: teamId || null,
-    isActive: true,
-  } as User);
+  const createMockUser = (id: string, teamId: string | null): User =>
+    ({ id, email: `${id}@example.com`, teamId, isActive: true }) as unknown as User;
 
   beforeEach(async () => {
-    const mockTeamRepo = {
-      findByName: jest.fn(),
-      findOne: jest.fn(),
-      save: jest.fn(),
-      findWithMembers: jest.fn(),
-    };
-
-    const mockUserRepo = {
-      find: jest.fn(),
-      save: jest.fn(),
-    };
-
-    const mockCacheService = {
-      delByPattern: jest.fn(),
-    };
-
-    const mockEventEmitter = {
-      emit: jest.fn(),
-    };
+    em = { save: jest.fn(), softDelete: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TeamService,
-        { provide: TeamRepository, useValue: mockTeamRepo },
-        { provide: UserRepository, useValue: mockUserRepo },
-        { provide: CacheService, useValue: mockCacheService },
-        { provide: EventEmitter2, useValue: mockEventEmitter },
-        { provide: LoggerService, useValue: { setContext: jest.fn(), log: jest.fn(), warn: jest.fn() } },
+        {
+          provide: TeamRepository,
+          useValue: {
+            findByName: jest.fn(),
+            findOne: jest.fn(),
+            create: jest.fn((data) => data),
+            save: jest.fn(async (team) => team),
+            findAllTeams: jest.fn(),
+          },
+        },
+        { provide: UserRepository, useValue: { findByTeamId: jest.fn() } },
+        { provide: TransactionManager, useValue: { run: jest.fn((cb) => cb(em)) } },
       ],
     }).compile();
 
-    service = module.get<TeamService>(TeamService);
+    service = module.get(TeamService);
     teamRepo = module.get(TeamRepository);
     userRepo = module.get(UserRepository);
-    cacheService = module.get(CacheService);
-    eventEmitter = module.get(EventEmitter2);
   });
 
   describe('createTeam', () => {
-    it('should successfully create team', async () => {
-      // Arrange
+    it('creates a team recording its creator', async () => {
       const dto: CreateTeamDto = { name: 'Engineering', description: 'Engineering team' };
-      const adminId = 'admin-123';
-      const team = createMockTeam(dto.name);
-
       teamRepo.findByName.mockResolvedValue(null);
-      teamRepo.save.mockResolvedValue(team);
 
-      // Act
-      const result = await service.createTeam(dto, adminId);
+      const result = await service.createTeam(dto, 'admin-123');
 
-      // Assert
-      expect(teamRepo.findByName).toHaveBeenCalledWith(dto.name);
-      expect(teamRepo.save).toHaveBeenCalled();
-      expect(eventEmitter.emit).toHaveBeenCalledWith('team.created', expect.objectContaining({ teamId: team.id }));
-      expect(result).toEqual(team);
+      expect(teamRepo.findByName).toHaveBeenCalledWith('Engineering');
+      expect(teamRepo.create).toHaveBeenCalledWith({
+        name: 'Engineering',
+        description: 'Engineering team',
+        createdBy: 'admin-123',
+      });
+      expect(result).toMatchObject({ name: 'Engineering', createdBy: 'admin-123' });
     });
 
-    it('should throw ConflictException if team name already exists', async () => {
-      // Arrange
-      const dto: CreateTeamDto = { name: 'Engineering', description: 'Engineering team' };
-      const existingTeam = createMockTeam(dto.name);
-      teamRepo.findByName.mockResolvedValue(existingTeam);
+    it('stores a null description when none is given', async () => {
+      teamRepo.findByName.mockResolvedValue(null);
 
-      // Act & Assert
-      await expect(service.createTeam(dto, 'admin-123')).rejects.toThrow(ConflictException);
-      await expect(service.createTeam(dto, 'admin-123')).rejects.toThrow(`Team name '${dto.name}' already exists`);
+      await service.createTeam({ name: 'Ops' } as CreateTeamDto, 'admin-123');
+
+      expect(teamRepo.create).toHaveBeenCalledWith(expect.objectContaining({ description: null }));
+    });
+
+    it('throws ConflictException if the name is taken', async () => {
+      teamRepo.findByName.mockResolvedValue(createMockTeam('Engineering'));
+
+      await expect(service.createTeam({ name: 'Engineering' } as CreateTeamDto, 'admin-123')).rejects.toThrow(
+        ConflictException,
+      );
+      expect(teamRepo.save).not.toHaveBeenCalled();
     });
   });
 
   describe('updateTeam', () => {
-    it('should successfully update team', async () => {
-      // Arrange
-      const teamId = 'team-123';
-      const updates = { name: 'Updated Engineering', description: 'Updated description' };
-      const adminId = 'admin-123';
-      const team = createMockTeam('Engineering');
-      const updatedTeam = { ...team, ...updates };
-
-      teamRepo.findOne.mockResolvedValue(team);
+    it('updates name and description', async () => {
+      teamRepo.findOne.mockResolvedValue(createMockTeam('Engineering'));
       teamRepo.findByName.mockResolvedValue(null);
-      teamRepo.save.mockResolvedValue(updatedTeam);
 
-      // Act
-      const result = await service.updateTeam(teamId, updates, adminId);
+      const result = await service.updateTeam('team-123', { name: 'Platform', description: 'new' }, 'admin-123');
 
-      // Assert
-      expect(teamRepo.findOne).toHaveBeenCalledWith({ where: { id: teamId } });
-      expect(teamRepo.save).toHaveBeenCalled();
-      expect(eventEmitter.emit).toHaveBeenCalledWith('team.updated', expect.objectContaining({ teamId }));
-      expect(result).toEqual(updatedTeam);
+      expect(result).toMatchObject({ name: 'Platform', description: 'new' });
     });
 
-    it('should throw NotFoundException if team not found', async () => {
-      // Arrange
+    it('throws NotFoundException if the team does not exist', async () => {
       teamRepo.findOne.mockResolvedValue(null);
 
-      // Act & Assert
-      await expect(service.updateTeam('nonexistent', { name: 'New Name' }, 'admin-123')).rejects.toThrow(NotFoundException);
+      await expect(service.updateTeam('missing', { name: 'X' }, 'admin-123')).rejects.toThrow(NotFoundException);
     });
 
-    it('should throw ConflictException if new name conflicts', async () => {
-      // Arrange
-      const teamId = 'team-123';
-      const team = createMockTeam('Engineering');
-      const conflictingTeam = createMockTeam('Marketing');
-      const updates = { name: 'Marketing' };
+    it('throws ConflictException if the new name is taken', async () => {
+      teamRepo.findOne.mockResolvedValue(createMockTeam('Engineering'));
+      teamRepo.findByName.mockResolvedValue({ ...createMockTeam('Marketing'), id: 'team-456' } as Team);
 
-      teamRepo.findOne.mockResolvedValue(team);
-      teamRepo.findByName.mockResolvedValue(conflictingTeam);
+      await expect(service.updateTeam('team-123', { name: 'Marketing' }, 'admin-123')).rejects.toThrow(
+        ConflictException,
+      );
+      expect(teamRepo.save).not.toHaveBeenCalled();
+    });
 
-      // Act & Assert
-      await expect(service.updateTeam(teamId, updates, 'admin-123')).rejects.toThrow(ConflictException);
+    it('does not check for conflicts when the name is unchanged', async () => {
+      teamRepo.findOne.mockResolvedValue(createMockTeam('Engineering'));
+
+      await service.updateTeam('team-123', { name: 'Engineering' }, 'admin-123');
+
+      expect(teamRepo.findByName).not.toHaveBeenCalled();
     });
   });
 
   describe('deleteTeam', () => {
-    it('should soft delete team and clear members teamId', async () => {
-      // Arrange
-      const teamId = 'team-123';
-      const adminId = 'admin-123';
-      const team = createMockTeam('Engineering');
-      const members = [createMockUser(teamId), createMockUser(teamId)];
+    it('unassigns every member and soft deletes the team', async () => {
+      const members = [createMockUser('user-1', 'team-123'), createMockUser('user-2', 'team-123')];
+      teamRepo.findOne.mockResolvedValue(createMockTeam('Engineering'));
+      userRepo.findByTeamId.mockResolvedValue(members);
 
-      teamRepo.findOne.mockResolvedValue(team);
-      userRepo.find.mockResolvedValue(members);
-      userRepo.save.mockResolvedValue(undefined);
-      teamRepo.save.mockResolvedValue({ ...team, deletedAt: new Date() });
+      await service.deleteTeam('team-123', 'admin-123');
 
-      // Act
-      await service.deleteTeam(teamId, adminId);
-
-      // Assert
-      expect(userRepo.find).toHaveBeenCalledWith({ where: { teamId } });
-      expect(userRepo.save).toHaveBeenCalledTimes(members.length);
-      expect(teamRepo.save).toHaveBeenCalled();
-      expect(cacheService.delByPattern).toHaveBeenCalledWith(`team:${teamId}:*`);
-      expect(eventEmitter.emit).toHaveBeenCalledWith('team.deleted', expect.objectContaining({ teamId }));
+      expect(em.save).toHaveBeenCalledTimes(2);
+      expect(members.every((m) => m.teamId === null)).toBe(true);
+      expect(em.softDelete).toHaveBeenCalledWith(Team, { id: 'team-123' });
     });
 
-    it('should throw NotFoundException if team not found', async () => {
-      // Arrange
+    it('throws NotFoundException if the team does not exist', async () => {
       teamRepo.findOne.mockResolvedValue(null);
 
-      // Act & Assert
-      await expect(service.deleteTeam('nonexistent', 'admin-123')).rejects.toThrow(NotFoundException);
+      await expect(service.deleteTeam('missing', 'admin-123')).rejects.toThrow(NotFoundException);
+      expect(em.softDelete).not.toHaveBeenCalled();
     });
   });
 
   describe('getTeamMembers', () => {
-    it('should return team with members', async () => {
-      // Arrange
-      const teamId = 'team-123';
-      const team = createMockTeam('Engineering');
-      teamRepo.findWithMembers.mockResolvedValue(team);
+    it('returns the members of an existing team', async () => {
+      const members = [createMockUser('user-1', 'team-123')];
+      teamRepo.findOne.mockResolvedValue(createMockTeam('Engineering'));
+      userRepo.findByTeamId.mockResolvedValue(members);
 
-      // Act
-      const result = await service.getTeamMembers(teamId);
-
-      // Assert
-      expect(teamRepo.findWithMembers).toHaveBeenCalledWith(teamId);
-      expect(result).toEqual(team);
+      await expect(service.getTeamMembers('team-123')).resolves.toEqual(members);
     });
 
-    it('should throw NotFoundException if team not found', async () => {
-      // Arrange
-      teamRepo.findWithMembers.mockResolvedValue(null);
+    it('throws NotFoundException if the team does not exist', async () => {
+      teamRepo.findOne.mockResolvedValue(null);
 
-      // Act & Assert
-      await expect(service.getTeamMembers('nonexistent')).rejects.toThrow(NotFoundException);
+      await expect(service.getTeamMembers('missing')).rejects.toThrow(NotFoundException);
     });
   });
 
   describe('getAllTeams', () => {
-    it('should return all active teams', async () => {
-      // Arrange
+    it('returns all teams', async () => {
       const teams = [createMockTeam('Engineering'), createMockTeam('Marketing')];
-      teamRepo.find.mockResolvedValue(teams as any);
+      teamRepo.findAllTeams.mockResolvedValue(teams);
 
-      // Act
-      const result = await service.getAllTeams();
-
-      // Assert
-      expect(teamRepo.find).toHaveBeenCalledWith({ where: { deletedAt: null } });
-      expect(result).toEqual(teams);
+      await expect(service.getAllTeams()).resolves.toEqual(teams);
     });
   });
 });

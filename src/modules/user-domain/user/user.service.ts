@@ -192,7 +192,7 @@ export class UserService {
     const updatedUser = await this.userRepo.save(user);
 
     // Invalidate cache
-    await this.cacheService.del(`user:${userId}:profile`);
+    await this.invalidateUserCache(user);
 
     // Emit event
     this.eventEmitter.emit('user.profile_updated', { user: updatedUser });
@@ -234,7 +234,7 @@ export class UserService {
     const updatedUser = await this.userRepo.save(user);
 
     // Invalidate cache
-    await this.cacheService.del(`user:${userId}:profile`);
+    await this.invalidateUserCache(user);
 
     // Emit event
     this.eventEmitter.emit('user.team_assigned', { user: updatedUser, teamId, actorId });
@@ -283,7 +283,7 @@ export class UserService {
     }
 
     // Invalidate cache
-    await this.cacheService.del(`user:${userId}:profile`);
+    await this.invalidateUserCache(user);
 
     // Emit event
     this.eventEmitter.emit('user.deactivated', { user: updatedUser, actorId });
@@ -322,7 +322,7 @@ export class UserService {
     }
 
     // Invalidate cache
-    await this.cacheService.del(`user:${userId}:profile`);
+    await this.invalidateUserCache(user);
 
     // Emit event
     this.eventEmitter.emit('user.reactivated', { user: updatedUser, actorId });
@@ -386,7 +386,7 @@ export class UserService {
     }
 
     // Invalidate cache
-    await this.cacheService.del(`user:${userId}:profile`);
+    await this.invalidateUserCache(user);
     await this.cacheService.delByPattern(`user:${userId}:*`);
 
     // Emit event
@@ -471,7 +471,7 @@ export class UserService {
       await this.userRepo.save(user);
 
       // Invalidate cache
-      await this.cacheService.del(`user:${user.id}:profile`);
+      await this.invalidateUserCache(user);
 
       this.logger.log('User synced from Auth0', { userId: user.id });
     } else {
@@ -521,6 +521,17 @@ export class UserService {
    *
    * @returns Default preferences object
    */
+  /**
+   * Drop every cached copy of a user.
+   *
+   * AuthGuard caches the user under `user:auth0:<auth0Id>`; without clearing it a
+   * deactivated or deleted user keeps authenticating until the entry expires.
+   */
+  private async invalidateUserCache(user: Pick<User, 'id' | 'auth0Id'>): Promise<void> {
+    await this.cacheService.del(`user:${user.id}:profile`);
+    await this.cacheService.del(`user:auth0:${user.auth0Id}`);
+  }
+
   private getDefaultNotificationPreferences(): Record<string, any> {
     return {
       email: true,

@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { UserDomainModule } from '../user-domain/user-domain.module';
+import { TaskNotificationListener } from './notification/listeners/task-notification.listener';
 
 // Entities
 import { Notification } from './notification/notification.entity';
@@ -48,6 +50,7 @@ import { PreferenceController } from './preference/controllers/preference.contro
  */
 @Module({
   imports: [
+    UserDomainModule, // AuthorizationService for the send permission check
     // TypeORM entities
     TypeOrmModule.forFeature([
       Notification,
@@ -66,6 +69,7 @@ import { PreferenceController } from './preference/controllers/preference.contro
     // Services
     NotificationService,
     PreferenceService,
+    TaskNotificationListener,
   ],
 
   exports: [

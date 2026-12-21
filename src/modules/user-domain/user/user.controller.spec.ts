@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { HttpStatus } from '@nestjs/common';
+import { ForbiddenException, HttpStatus } from '@nestjs/common';
+import { AuthorizationService } from '../authorization/authorization.service';
 import { UserController } from './user.controller';
 import { UserService } from './user.service';
 import { RoleService } from '../authorization/role.service';
@@ -15,6 +16,7 @@ describe('UserController', () => {
   let userService: jest.Mocked<UserService>;
   let roleService: jest.Mocked<RoleService>;
   let teamService: jest.Mocked<TeamService>;
+  let authorizationService: { canUpdateUser: jest.Mock };
 
   const createMockUser = (overrides?: Partial<User>): User => ({
     id: 'user-123',
@@ -63,6 +65,7 @@ describe('UserController', () => {
         { provide: UserService, useValue: mockUserService },
         { provide: RoleService, useValue: mockRoleService },
         { provide: TeamService, useValue: mockTeamService },
+        { provide: AuthorizationService, useValue: { canUpdateUser: jest.fn().mockResolvedValue(true) } },
       ],
     }).compile();
 
@@ -70,6 +73,7 @@ describe('UserController', () => {
     userService = module.get(UserService);
     roleService = module.get(RoleService);
     teamService = module.get(TeamService);
+    authorizationService = module.get(AuthorizationService);
   });
 
   describe('POST /api/v1/users/register', () => {
@@ -133,14 +137,25 @@ describe('UserController', () => {
       };
       const currentUser = createMockUser({ id: userId });
       const updatedUser = { ...currentUser, ...dto };
-      userService.updateProfile.mockResolvedValue(updatedUser);
+      userService.updateProfile.mockResolvedValue(updatedUser as User);
 
       // Act
       const result = await controller.updateProfile(userId, dto, currentUser);
 
       // Assert
+      expect(authorizationService.canUpdateUser).toHaveBeenCalledWith(userId, userId);
       expect(userService.updateProfile).toHaveBeenCalledWith(userId, dto);
       expect(result.displayName).toBe(dto.displayName);
+    });
+
+    it("should refuse to update another user's profile without user:update", async () => {
+      const currentUser = createMockUser({ id: 'user-123' });
+      authorizationService.canUpdateUser.mockResolvedValue(false);
+
+      await expect(
+        controller.updateProfile('user-456', { displayName: 'Hijacked' }, currentUser),
+      ).rejects.toThrow(ForbiddenException);
+      expect(userService.updateProfile).not.toHaveBeenCalled();
     });
   });
 

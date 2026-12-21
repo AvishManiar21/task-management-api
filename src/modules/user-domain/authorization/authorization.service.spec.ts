@@ -27,7 +27,7 @@ describe('AuthorizationService', () => {
     createdAt: new Date(),
     updatedAt: new Date(),
     deletedAt: null,
-  } as Role);
+  } as unknown as Role);
 
   const createMockPermission = (resource: string, action: string): Permission => ({
     id: `perm-${resource}-${action}`,

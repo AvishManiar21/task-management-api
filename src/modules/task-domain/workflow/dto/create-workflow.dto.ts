@@ -1,3 +1,4 @@
+import { ToBoolean } from '@common/validation/to-boolean.decorator';
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -58,6 +59,7 @@ export class CreateWorkflowStateDto {
     default: false,
   })
   @IsOptional()
+  @ToBoolean()
   @IsBoolean()
   isInitial?: boolean;
 
@@ -67,6 +69,7 @@ export class CreateWorkflowStateDto {
     default: false,
   })
   @IsOptional()
+  @ToBoolean()
   @IsBoolean()
   isTerminal?: boolean;
 }
@@ -115,6 +118,7 @@ export class CreateWorkflowTransitionDto {
     default: false,
   })
   @IsOptional()
+  @ToBoolean()
   @IsBoolean()
   requiresComment?: boolean;
 }
@@ -149,6 +153,7 @@ export class CreateWorkflowDto {
     default: false,
   })
   @IsOptional()
+  @ToBoolean()
   @IsBoolean()
   isDefault?: boolean;
 

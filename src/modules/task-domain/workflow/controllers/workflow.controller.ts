@@ -8,6 +8,7 @@ import {
   HttpCode,
   HttpStatus,
   UseGuards,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -21,6 +22,7 @@ import { CreateWorkflowDto } from '../dto/create-workflow.dto';
 import { WorkflowResponseDto } from '../dto/workflow-response.dto';
 import { plainToInstance } from 'class-transformer';
 import { CurrentUser } from '../../../user-domain/decorators/current-user.decorator';
+import { Permissions } from '../../../user-domain/decorators/permissions.decorator';
 
 /**
  * Workflow Controller
@@ -30,7 +32,7 @@ import { CurrentUser } from '../../../user-domain/decorators/current-user.decora
  * @tag Workflows
  */
 @ApiTags('Workflows')
-@Controller('api/v1/workflows')
+@Controller('workflows')
 @ApiBearerAuth()
 export class WorkflowController {
   constructor(private readonly workflowService: WorkflowService) {}
@@ -39,6 +41,7 @@ export class WorkflowController {
    * Create a new workflow
    */
   @Post()
+  @Permissions('workflow:create')
   @ApiOperation({ summary: 'Create a new workflow' })
   @ApiResponse({
     status: 201,
@@ -61,6 +64,7 @@ export class WorkflowController {
    * Get all workflows
    */
   @Get()
+  @Permissions('task:read')
   @ApiOperation({ summary: 'Get all workflows' })
   @ApiResponse({
     status: 200,
@@ -78,6 +82,7 @@ export class WorkflowController {
    * Get default workflow
    */
   @Get('default')
+  @Permissions('task:read')
   @ApiOperation({ summary: 'Get the default workflow' })
   @ApiResponse({
     status: 200,
@@ -96,6 +101,7 @@ export class WorkflowController {
    * Get workflow by ID
    */
   @Get(':id')
+  @Permissions('task:read')
   @ApiOperation({ summary: 'Get workflow by ID' })
   @ApiParam({ name: 'id', description: 'Workflow ID' })
   @ApiResponse({
@@ -104,7 +110,7 @@ export class WorkflowController {
     type: WorkflowResponseDto,
   })
   @ApiResponse({ status: 404, description: 'Workflow not found' })
-  async findOne(@Param('id') id: string): Promise<WorkflowResponseDto> {
+  async findOne(@Param('id', ParseUUIDPipe) id: string): Promise<WorkflowResponseDto> {
     const workflow = await this.workflowService.findOne(id);
     return plainToInstance(WorkflowResponseDto, workflow, {
       excludeExtraneousValues: true,
@@ -115,6 +121,7 @@ export class WorkflowController {
    * Get allowed transitions from a state
    */
   @Get(':workflowId/states/:stateId/transitions')
+  @Permissions('task:read')
   @ApiOperation({ summary: 'Get allowed transitions from a workflow state' })
   @ApiParam({ name: 'workflowId', description: 'Workflow ID' })
   @ApiParam({ name: 'stateId', description: 'Source state ID' })
@@ -123,8 +130,8 @@ export class WorkflowController {
     description: 'Transitions retrieved successfully',
   })
   async getAllowedTransitions(
-    @Param('workflowId') workflowId: string,
-    @Param('stateId') stateId: string,
+    @Param('workflowId', ParseUUIDPipe) workflowId: string,
+    @Param('stateId', ParseUUIDPipe) stateId: string,
   ) {
     return this.workflowService.getAllowedTransitions(workflowId, stateId);
   }
@@ -133,13 +140,14 @@ export class WorkflowController {
    * Delete workflow
    */
   @Delete(':id')
+  @Permissions('workflow:delete')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete a workflow' })
   @ApiParam({ name: 'id', description: 'Workflow ID' })
   @ApiResponse({ status: 204, description: 'Workflow deleted successfully' })
   @ApiResponse({ status: 404, description: 'Workflow not found' })
   @ApiResponse({ status: 400, description: 'Cannot delete system workflow' })
-  async remove(@Param('id') id: string): Promise<void> {
+  async remove(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
     await this.workflowService.remove(id);
   }
 }

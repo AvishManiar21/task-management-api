@@ -92,7 +92,9 @@ async function bootstrap() {
   // API Versioning
   // ===========================
 
-  app.setGlobalPrefix('api');
+  app.setGlobalPrefix('api', {
+    exclude: ['health', 'ready', 'health/deep', 'metrics'],
+  });
   app.enableVersioning({
     type: VersioningType.URI,
     defaultVersion: '1',

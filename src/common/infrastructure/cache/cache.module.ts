@@ -1,7 +1,8 @@
 import { Module, Global } from '@nestjs/common';
 import { CacheModule as NestCacheModule } from '@nestjs/cache-manager';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { redisStore } from 'cache-manager-redis-store';
+import KeyvRedis from '@keyv/redis';
+import { Keyv } from 'keyv';
 import { CacheService } from './cache.service';
 
 /**
@@ -57,33 +58,44 @@ import { CacheService } from './cache.service';
         if (nodeEnv === 'development' && !redisHost) {
           return {
             ttl: ttl * 1000, // milliseconds
-            max: 100, // Maximum number of items in memory cache
           };
         }
 
-        // Production: Use Redis store
+        // Redis-backed Keyv store (cache-manager v6)
+        const auth = redisPassword ? `:${encodeURIComponent(redisPassword)}@` : '';
+        const redisStore = new KeyvRedis(
+          {
+            url: `redis://${auth}${redisHost}:${redisPort}/${redisDb}`,
+            // Fail cache calls immediately while disconnected instead of queueing them,
+            // so requests fall through to the database rather than hanging.
+            disableOfflineQueue: true,
+            socket: {
+              connectTimeout: 5000,
+              // Keep reconnecting (capped backoff) so the cache recovers when Redis returns
+              reconnectStrategy: (retries: number) => Math.min(retries * 200, 5000),
+            },
+          },
+          { throwOnConnectError: false, throwErrors: false },
+        );
+        const keyv = new Keyv({ store: redisStore, namespace: 'tm' });
+
+        // An 'error' event without a listener crashes the process. Log and carry on:
+        // with throwErrors=false cache reads miss and callers fall back to the database.
+        let lastLogged = 0;
+        const onRedisError = (error: Error) => {
+          const now = Date.now();
+          if (now - lastLogged > 30000) {
+            lastLogged = now;
+            console.error(`Redis cache unavailable, serving without cache: ${error.message}`);
+          }
+        };
+        redisStore.client.on('error', onRedisError); // socket-level errors
+        redisStore.on('error', onRedisError);
+        keyv.on('error', onRedisError);
+
         return {
-          store: redisStore as any,
-          host: redisHost,
-          port: redisPort,
-          password: redisPassword,
-          db: redisDb,
+          stores: [keyv],
           ttl: ttl * 1000, // milliseconds
-          // Connection retry strategy
-          retryStrategy: (times: number) => {
-            if (times > 3) {
-              // After 3 attempts, stop retrying and degrade to in-memory
-              console.error('Redis connection failed after 3 attempts - degrading to in-memory cache');
-              return undefined; // Stop retrying
-            }
-            // Exponential backoff: 100ms, 200ms, 400ms
-            return Math.min(times * 100, 1000);
-          },
-          // Socket connection options
-          socket: {
-            connectTimeout: 5000, // 5 second connection timeout
-            keepAlive: 30000, // 30 second keep-alive
-          },
         };
       },
     }),

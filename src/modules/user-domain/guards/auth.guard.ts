@@ -1,5 +1,5 @@
 import { Injectable, CanActivate, ExecutionContext, UnauthorizedException } from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
+import { ModuleRef, Reflector } from '@nestjs/core';
 import { Request } from 'express';
 import * as jose from 'jose';
 import { ConfigService } from '@common/config/config.service';
@@ -8,6 +8,7 @@ import { LoggerService } from '@common/infrastructure/logging/logger.service';
 import { UserService } from '../user/user.service';
 import { User } from '../user/user.entity';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
+import { API_KEY_PREFIX, API_KEY_VALIDATOR, ApiKeyValidator } from './api-key-validator';
 
 /**
  * AuthGuard
@@ -48,11 +49,19 @@ export class AuthGuard implements CanActivate {
   private readonly JWKS_CACHE_TTL = 86400; // 24 hours
   private readonly USER_CACHE_TTL = 300; // 5 minutes
 
+  /**
+   * One remote key set per issuer. jose caches the fetched keys inside the
+   * instance and refetches only on an unknown `kid`, so creating it per request
+   * would download the JWKS on every call.
+   */
+  private jwks: { url: string; keySet: ReturnType<typeof jose.createRemoteJWKSet> } | null = null;
+
   constructor(
     private readonly reflector: Reflector,
     private readonly configService: ConfigService,
     private readonly cacheService: CacheService,
     private readonly userService: UserService,
+    private readonly moduleRef: ModuleRef,
   ) {
     this.logger.setContext('AuthGuard');
   }
@@ -76,19 +85,22 @@ export class AuthGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest<Request>();
 
-    // TESTING MODE: Bypass authentication in development
-    if (process.env.NODE_ENV !== 'production') {
-      this.logger.warn('Auth bypass enabled for testing - NODE_ENV is not production');
-      // Create a mock user for testing
-      (request as any).user = {
-        id: 'test-user-id',
-        auth0Id: 'auth0|test123',
-        email: 'test@example.com',
-        displayName: 'Test User',
-        isActive: true,
-        deletedAt: null,
-      };
+    // LOCAL DEV MODE: explicit opt-in only, never in production.
+    // Authenticates every request as a real seeded user (see seed-dev-user.sql)
+    // so IDs and foreign keys behave exactly as they do with Auth0 tokens.
+    if (process.env.AUTH_DEV_BYPASS === 'true') {
+      if (process.env.NODE_ENV === 'production') {
+        throw new UnauthorizedException('AUTH_DEV_BYPASS is not allowed in production');
+      }
+      const devAuth0Id = process.env.AUTH_DEV_USER_AUTH0_ID || 'auth0|dev-local';
+      (request as any).user = await this.loadUser(devAuth0Id);
       return true;
+    }
+
+    // API key authentication (X-API-Key header, or a Bearer token with the key prefix)
+    const apiKey = this.extractApiKey(request);
+    if (apiKey) {
+      return this.authenticateApiKey(apiKey, request);
     }
 
     // Extract token from Authorization header
@@ -189,6 +201,45 @@ export class AuthGuard implements CanActivate {
   }
 
   /**
+   * Extract an API key from `X-API-Key` or from `Authorization: Bearer tmsk_...`
+   */
+  private extractApiKey(request: Request): string | null {
+    const header = request.headers['x-api-key'];
+    if (typeof header === 'string' && header.length > 0) {
+      return header;
+    }
+    const bearer = this.extractTokenFromHeader(request);
+    return bearer && bearer.startsWith(API_KEY_PREFIX) ? bearer : null;
+  }
+
+  /**
+   * Authenticate with an API key. The request acts as the key's creator, limited
+   * to the key's permissions (PermissionsGuard enforces both).
+   */
+  private async authenticateApiKey(plainKey: string, request: Request): Promise<boolean> {
+    // Resolved lazily to keep the user domain independent of the integration domain
+    const apiKeyService = this.moduleRef.get<ApiKeyValidator>(API_KEY_VALIDATOR, { strict: false });
+
+    let key: { id: string; createdBy: string; permissions: string[] };
+    try {
+      key = await apiKeyService.validateApiKey(plainKey);
+    } catch (error) {
+      throw new UnauthorizedException(
+        error instanceof UnauthorizedException ? error.message : 'Invalid API key',
+      );
+    }
+
+    const user = await this.userService.getUserById(key.createdBy).catch(() => null);
+    if (!user || !user.isActive || user.deletedAt) {
+      throw new UnauthorizedException('API key owner is not active');
+    }
+
+    (request as any).user = user;
+    (request as any).apiKey = { id: key.id, permissions: key.permissions };
+    return true;
+  }
+
+  /**
    * Verify JWT signature and claims
    *
    * Uses jose library for local JWT verification (zero Auth0 API calls).
@@ -200,11 +251,17 @@ export class AuthGuard implements CanActivate {
   private async verifyJWT(token: string): Promise<jose.JWTPayload> {
     const auth0Config = this.configService.getAuth0Config();
 
-    // Get JWKS (JSON Web Key Set) from Auth0
-    const JWKS = jose.createRemoteJWKSet(new URL(`https://${auth0Config.domain}/.well-known/jwks.json`));
+    // Get JWKS (JSON Web Key Set) from Auth0, reusing the cached key set
+    const url = `https://${auth0Config.domain}/.well-known/jwks.json`;
+    if (!this.jwks || this.jwks.url !== url) {
+      this.jwks = {
+        url,
+        keySet: jose.createRemoteJWKSet(new URL(url), { cacheMaxAge: this.JWKS_CACHE_TTL * 1000 }),
+      };
+    }
 
     // Verify JWT
-    const { payload } = await jose.jwtVerify(token, JWKS, {
+    const { payload } = await jose.jwtVerify(token, this.jwks.keySet, {
       issuer: auth0Config.issuer,
       audience: auth0Config.audience,
       algorithms: ['RS256'],

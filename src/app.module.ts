@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { EventEmitterModule } from '@nestjs/event-emitter';
-import { ThrottlerModule } from '@nestjs/throttler';
 
 // Infrastructure modules
 import { ConfigModule } from '@common/config/config.module';
@@ -110,12 +109,6 @@ import { IntegrationDomainModule } from '@modules/integration-domain/integration
     // ===========================
     // Rate Limiting (Security)
     // ===========================
-    ThrottlerModule.forRoot([
-      {
-        ttl: 60000, // 1 minute window
-        limit: 100, // 100 requests per minute per IP
-      },
-    ]),
 
     // ===========================
     // Infrastructure Modules

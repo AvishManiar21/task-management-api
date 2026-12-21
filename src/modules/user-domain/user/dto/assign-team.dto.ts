@@ -18,6 +18,6 @@ export class AssignTeamDto {
     description: 'Team ID to assign user to',
     example: '550e8400-e29b-41d4-a716-446655440000',
   })
-  @IsUUID('4', { message: 'Team ID must be a valid UUID' })
+  @IsUUID('loose', { message: 'Team ID must be a valid UUID' })
   teamId: string;
 }

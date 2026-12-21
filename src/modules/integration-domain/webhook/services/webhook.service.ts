@@ -15,6 +15,7 @@ import { CreateWebhookSubscriptionDto } from '../dto/create-webhook-subscription
 import { UpdateWebhookSubscriptionDto } from '../dto/update-webhook-subscription.dto';
 import { WebhookStatus } from '../../enums/webhook-status.enum';
 import { EventType } from '../../enums/event-type.enum';
+import { assertSafeWebhookUrl } from '../webhook-url.validator';
 
 /**
  * WebhookService
@@ -84,10 +85,8 @@ export class WebhookService {
   ): Promise<WebhookSubscription> {
     this.logger.log('Creating webhook subscription', { url: dto.url, userId });
 
-    // Validate URL is HTTPS
-    if (!dto.url.startsWith('https://')) {
-      throw new BadRequestException('Webhook URL must be HTTPS');
-    }
+    // HTTPS and a publicly routable host (SSRF protection)
+    await assertSafeWebhookUrl(dto.url);
 
     // Validate at least one event type
     if (!dto.events || dto.events.length === 0) {
@@ -136,22 +135,21 @@ export class WebhookService {
   ): Promise<WebhookSubscription> {
     this.logger.log('Updating webhook subscription', { id, userId });
 
-    const subscription = await this.subscriptionRepo.findOne({ where: { id } });
-    if (!subscription) {
-      throw new NotFoundException(`Webhook subscription ${id} not found`);
-    }
+    const subscription = await this.getOwnedSubscription(id, userId);
 
     // Update fields
     if (dto.url !== undefined) {
-      if (!dto.url.startsWith('https://')) {
-        throw new BadRequestException('Webhook URL must be HTTPS');
-      }
+      await assertSafeWebhookUrl(dto.url);
       subscription.url = dto.url;
     }
 
     if (dto.events !== undefined) {
       if (dto.events.length === 0) {
         throw new BadRequestException('At least one event type is required');
+      }
+      const invalidEvents = dto.events.filter((event) => !Object.values(EventType).includes(event));
+      if (invalidEvents.length > 0) {
+        throw new BadRequestException(`Invalid event types: ${invalidEvents.join(', ')}`);
       }
       subscription.events = dto.events;
     }
@@ -176,9 +174,24 @@ export class WebhookService {
    * @param id - Subscription ID
    * @returns Webhook subscription (without secret)
    */
-  async getSubscription(id: string): Promise<WebhookSubscription> {
+  async getSubscription(id: string, userId: string): Promise<WebhookSubscription> {
+    return this.getOwnedSubscription(id, userId);
+  }
+
+  /**
+   * Load a subscription without an ownership check, for internal callers only
+   */
+  async findSubscriptionById(id: string): Promise<WebhookSubscription | null> {
+    return this.subscriptionRepo.findOne({ where: { id } });
+  }
+
+  /**
+   * Load a subscription owned by the user. Someone else's subscription is
+   * reported as not found so its existence is not revealed.
+   */
+  private async getOwnedSubscription(id: string, userId: string): Promise<WebhookSubscription> {
     const subscription = await this.subscriptionRepo.findOne({ where: { id } });
-    if (!subscription) {
+    if (!subscription || subscription.createdBy !== userId) {
       throw new NotFoundException(`Webhook subscription ${id} not found`);
     }
     return subscription;
@@ -204,11 +217,11 @@ export class WebhookService {
    * @returns List of active subscriptions subscribed to event type
    */
   async listActiveSubscriptionsForEvent(eventType: EventType): Promise<WebhookSubscription[]> {
-    // Use query builder for array contains query
+    // events is a simple-array column (comma-separated text), not a Postgres array
     return this.subscriptionRepo
       .createQueryBuilder('subscription')
       .where('subscription.is_active = :isActive', { isActive: true })
-      .andWhere(':eventType = ANY(subscription.events)', { eventType })
+      .andWhere(":eventType = ANY(string_to_array(subscription.events, ','))", { eventType })
       .getMany();
   }
 
@@ -221,15 +234,7 @@ export class WebhookService {
   async deleteSubscription(id: string, userId: string): Promise<void> {
     this.logger.log('Deleting webhook subscription', { id, userId });
 
-    const subscription = await this.subscriptionRepo.findOne({ where: { id } });
-    if (!subscription) {
-      throw new NotFoundException(`Webhook subscription ${id} not found`);
-    }
-
-    // Check ownership
-    if (subscription.createdBy !== userId) {
-      throw new BadRequestException('You can only delete your own subscriptions');
-    }
+    const subscription = await this.getOwnedSubscription(id, userId);
 
     await this.subscriptionRepo.remove(subscription);
     this.logger.log('Webhook subscription deleted', { id });
@@ -316,6 +321,9 @@ export class WebhookService {
     await this.deliveryRepo.save(delivery);
 
     try {
+      // Re-check the target right before sending: DNS may have changed since it was saved
+      await assertSafeWebhookUrl(subscription.url);
+
       // Sign payload
       const signature = this.signPayload(delivery.payload, subscription.secret);
 
@@ -328,6 +336,7 @@ export class WebhookService {
           'X-Webhook-Delivery-Id': delivery.id,
         },
         timeout: 30000, // 30 seconds
+        maxRedirects: 0, // a redirect could lead to an internal address
         validateStatus: (status) => status >= 200 && status < 300, // Only 2xx is success
       });
 
@@ -396,7 +405,8 @@ export class WebhookService {
    * @param limit - Max number of deliveries to return
    * @returns List of webhook deliveries
    */
-  async getDeliveryHistory(subscriptionId: string, limit = 50): Promise<WebhookDelivery[]> {
+  async getDeliveryHistory(subscriptionId: string, userId: string, limit = 50): Promise<WebhookDelivery[]> {
+    await this.getOwnedSubscription(subscriptionId, userId);
     return this.deliveryRepo.find({
       where: { subscriptionId },
       order: { createdAt: 'DESC' },
@@ -410,9 +420,9 @@ export class WebhookService {
    * @param id - Delivery ID
    * @returns Webhook delivery
    */
-  async getDelivery(id: string): Promise<WebhookDelivery> {
-    const delivery = await this.deliveryRepo.findOne({ where: { id } });
-    if (!delivery) {
+  async getDelivery(id: string, userId: string): Promise<WebhookDelivery> {
+    const delivery = await this.deliveryRepo.findOne({ where: { id }, relations: ['subscription'] });
+    if (!delivery || delivery.subscription?.createdBy !== userId) {
       throw new NotFoundException(`Webhook delivery ${id} not found`);
     }
     return delivery;
@@ -428,15 +438,7 @@ export class WebhookService {
   async regenerateSecret(id: string, userId: string): Promise<WebhookSubscription> {
     this.logger.log('Regenerating webhook secret', { id, userId });
 
-    const subscription = await this.subscriptionRepo.findOne({ where: { id } });
-    if (!subscription) {
-      throw new NotFoundException(`Webhook subscription ${id} not found`);
-    }
-
-    // Check ownership
-    if (subscription.createdBy !== userId) {
-      throw new BadRequestException('You can only regenerate secrets for your own subscriptions');
-    }
+    const subscription = await this.getOwnedSubscription(id, userId);
 
     // Generate new secret
     subscription.secret = this.generateSecret();

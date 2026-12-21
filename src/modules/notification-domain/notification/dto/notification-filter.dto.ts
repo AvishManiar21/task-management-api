@@ -1,3 +1,4 @@
+import { ToBoolean } from '@common/validation/to-boolean.decorator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsOptional, IsEnum, IsBoolean, IsInt, Min } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -38,6 +39,7 @@ export class NotificationFilterDto {
     example: true,
   })
   @IsOptional()
+  @ToBoolean()
   @IsBoolean()
   @Type(() => Boolean)
   unreadOnly?: boolean;
