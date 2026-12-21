@@ -1,0 +1,100 @@
+# Render Blueprint: API web service, PostgreSQL and Key Value (Redis).
+# Create it from the Render dashboard: New > Blueprint, then pick this repo.
+# You are asked for the values marked `sync: false` when the Blueprint is created.
+
+services:
+  - type: web
+    name: task-management-api
+    runtime: node
+    plan: free
+    region: oregon
+    branch: master
+    buildCommand: npm install --include=dev && npm run build
+    # Free instances have no pre-deploy step, so migrations run before start.
+    # On a paid plan, move `npm run migration:run` to preDeployCommand.
+    startCommand: npm run migration:run && npm run start:prod
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: HOST
+        value: 0.0.0.0
+      - key: TS_NODE_TRANSPILE_ONLY
+        value: "true"
+      - key: CORS_ORIGINS
+        sync: false
+
+      - key: DATABASE_HOST
+        fromDatabase:
+          name: task-management-db
+          property: host
+      - key: DATABASE_PORT
+        fromDatabase:
+          name: task-management-db
+          property: port
+      - key: DATABASE_USERNAME
+        fromDatabase:
+          name: task-management-db
+          property: user
+      - key: DATABASE_PASSWORD
+        fromDatabase:
+          name: task-management-db
+          property: password
+      - key: DATABASE_NAME
+        fromDatabase:
+          name: task-management-db
+          property: database
+      - key: DATABASE_SSL
+        value: "false"
+      - key: DATABASE_POOL_MAX
+        value: "5"
+
+      - key: REDIS_HOST
+        fromService:
+          type: keyvalue
+          name: task-management-cache
+          property: host
+      - key: REDIS_PORT
+        fromService:
+          type: keyvalue
+          name: task-management-cache
+          property: port
+
+      - key: AUTH0_DOMAIN
+        sync: false
+      - key: AUTH0_AUDIENCE
+        sync: false
+      - key: AUTH0_CLIENT_ID
+        sync: false
+      - key: AUTH0_CLIENT_SECRET
+        sync: false
+      - key: AUTH_DEV_BYPASS
+        value: "false"
+
+      - key: JWT_SECRET
+        generateValue: true
+      - key: TRACING_ENABLED
+        value: "false"
+      - key: LOG_LEVEL
+        value: info
+      - key: WEBHOOK_RETRY_INTERVAL_MS
+        value: "60000"
+      - key: WEBHOOK_ALLOW_PRIVATE_URLS
+        value: "false"
+
+  - type: keyvalue
+    name: task-management-cache
+    plan: free
+    region: oregon
+    maxmemoryPolicy: allkeys-lru
+    ipAllowList: [] # reachable only from services in this Render account
+
+databases:
+  - name: task-management-db
+    plan: free
+    region: oregon
+    databaseName: task_management
+    user: task_management
+    ipAllowList: []
