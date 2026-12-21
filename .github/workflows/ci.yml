@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Lint, type-check, test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          # package-lock.json is not committed, so key the cache on package.json
+          cache-dependency-path: package.json
+
+      # No lockfile in the repo, so `npm ci` cannot be used
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Lint
+        run: npm run lint:check
+
+      - name: Type-check
+        run: npx tsc --noEmit
+
+      - name: Unit tests with coverage
+        run: npm run test:cov -- --runInBand
+
+      - name: Coverage summary
+        if: always()
+        run: |
+          if [ -f coverage/coverage-summary.json ]; then
+            node -e "
+              const t = require('./coverage/coverage-summary.json').total;
+              const row = (k) => '| ' + k + ' | ' + t[k].pct + '% | ' + t[k].covered + ' / ' + t[k].total + ' |';
+              console.log('## Test coverage');
+              console.log('');
+              console.log('**Line coverage: ' + t.lines.pct + '%**');
+              console.log('');
+              console.log('| Metric | Coverage | Covered / Total |');
+              console.log('| --- | --- | --- |');
+              ['lines', 'statements', 'functions', 'branches'].forEach((k) => console.log(row(k)));
+            " >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No coverage summary was produced." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Build
+        run: npm run build
+
+  docker:
+    name: Docker image build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: build-and-test
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          tags: task-management-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
