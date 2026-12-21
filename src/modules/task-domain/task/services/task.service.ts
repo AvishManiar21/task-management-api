@@ -101,6 +101,15 @@ export class TaskService {
         throw new BadRequestException('Default workflow has no initial state');
       }
       currentStateId = initialState.id;
+    } else if (!currentStateId) {
+      // A chosen workflow without a chosen state starts in that workflow's initial state
+      const initialState = await this.workflowStateRepository.findOne({
+        where: { workflowId, isInitial: true },
+      });
+      if (!initialState) {
+        throw new BadRequestException(`Workflow ${workflowId} does not exist or has no initial state`);
+      }
+      currentStateId = initialState.id;
     }
 
     // Validate current state belongs to workflow
