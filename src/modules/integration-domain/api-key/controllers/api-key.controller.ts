@@ -8,7 +8,6 @@ import {
   Body,
   HttpCode,
   HttpStatus,
-  UseGuards,
   ParseUUIDPipe,
   ParseIntPipe,
   ForbiddenException,

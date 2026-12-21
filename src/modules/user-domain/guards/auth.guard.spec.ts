@@ -13,7 +13,6 @@ jest.mock('jose');
 
 describe('AuthGuard', () => {
   let guard: AuthGuard;
-  let configService: jest.Mocked<ConfigService>;
   let cacheService: jest.Mocked<CacheService>;
   let userService: jest.Mocked<UserService>;
 
@@ -84,7 +83,6 @@ describe('AuthGuard', () => {
     }).compile();
 
     guard = module.get<AuthGuard>(AuthGuard);
-    configService = module.get(ConfigService);
     cacheService = module.get(CacheService);
     userService = module.get(UserService);
   });

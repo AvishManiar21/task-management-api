@@ -3,7 +3,7 @@ import { ManagementClient } from 'auth0';
 import { ConfigService } from '@common/config/config.service';
 import { LoggerService } from '@common/infrastructure/logging/logger.service';
 import { MetricsService } from '@common/infrastructure/metrics/metrics.service';
-import { CircuitBreaker, CircuitBreakerRegistry } from '@common/infrastructure/resiliency/decorators/circuit-breaker.decorator';
+import { CircuitBreaker } from '@common/infrastructure/resiliency/decorators/circuit-breaker.decorator';
 
 /**
  * Auth0 User type definition

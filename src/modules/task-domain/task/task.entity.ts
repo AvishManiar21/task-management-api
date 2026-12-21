@@ -415,11 +415,11 @@ export class Task {
    */
   getDepthLevel(): number {
     let depth = 0;
-    let current: Task | null = this;
+    let current: Task | null = this.parentTask ?? null;
 
-    while (current && current.parentTask) {
+    while (current) {
       depth++;
-      current = current.parentTask;
+      current = current.parentTask ?? null;
       if (depth > 10) {
         // Safety check to prevent infinite loops
         throw new Error('Subtask depth exceeded maximum');

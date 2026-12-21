@@ -4,7 +4,6 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { ConfigService } from '@common/config/config.service';
 import { LoggerService } from '@common/infrastructure/logging/logger.service';
-import { TracingMiddleware } from '@common/infrastructure/tracing/tracing.middleware';
 import helmet from 'helmet';
 import compression from 'compression';
 
