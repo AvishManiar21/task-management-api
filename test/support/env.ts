@@ -37,7 +37,8 @@ export function applyE2eEnv(): void {
   }
   // The database password is not hardcoded: CI sets it, and locally it is
   // read from the developer's .env (the same one docker compose uses).
-  if (!process.env.DATABASE_PASSWORD) {
+  // An empty value is allowed (CI uses a trust-auth database).
+  if (process.env.DATABASE_PASSWORD === undefined) {
     const envFile = join(__dirname, '..', '..', '.env');
     const local = existsSync(envFile) ? parse(readFileSync(envFile)) : {};
     if (!local.DATABASE_PASSWORD) {
