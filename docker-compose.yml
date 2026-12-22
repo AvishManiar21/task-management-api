@@ -5,7 +5,7 @@ services:
     container_name: task-management-postgres
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: "${DATABASE_PASSWORD:?}"
       POSTGRES_DB: task_management
     ports:
       - "5434:5432"
@@ -33,6 +33,74 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - task-management-network
+  # migrate and api use the "app" profile, so plain `docker compose up` still starts
+  # only Postgres and Redis. Run everything with: docker compose --profile app up --build
+
+  # Applies database migrations once, then exits
+  migrate:
+    profiles: ["app"]
+    build: .
+    image: task-management-api:local
+    command: ["node", "node_modules/typeorm/cli.js", "migration:run", "-d", "dist/data-source.js"]
+    environment:
+      DATABASE_HOST: postgres
+      DATABASE_PORT: 5432
+      DATABASE_USERNAME: postgres
+      DATABASE_PASSWORD: "${DATABASE_PASSWORD:?}"
+      DATABASE_NAME: task_management
+      DATABASE_SSL: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    networks:
+      - task-management-network
+
+  # API built from the Dockerfile; starts after migrations succeed
+  api:
+    profiles: ["app"]
+    build: .
+    image: task-management-api:local
+    container_name: task-management-api
+    ports:
+      - "3001:3001"
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3001
+      CORS_ORIGINS: "${CORS_ORIGINS:-*}"
+      DATABASE_HOST: postgres
+      DATABASE_PORT: 5432
+      DATABASE_USERNAME: postgres
+      DATABASE_PASSWORD: "${DATABASE_PASSWORD:?}"
+      DATABASE_NAME: task_management
+      DATABASE_SSL: "false"
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      # Auth0 and JWT values come from your shell or a local .env file
+      AUTH0_DOMAIN: "${AUTH0_DOMAIN:-your-tenant.auth0.com}"
+      AUTH0_CLIENT_ID: "${AUTH0_CLIENT_ID:-your-client-id}"
+      AUTH0_CLIENT_SECRET: "${AUTH0_CLIENT_SECRET:-your-client-secret}"
+      AUTH0_AUDIENCE: "${AUTH0_AUDIENCE:-https://api.task-management.com}"
+      JWT_SECRET: "${JWT_SECRET:-local-docker-secret-change-me}"
+      TRACING_ENABLED: "false"
+      LOG_LEVEL: "${LOG_LEVEL:-info}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3001/health', (r) => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    restart: unless-stopped
     networks:
       - task-management-network
 

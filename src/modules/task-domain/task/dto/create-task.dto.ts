@@ -15,7 +15,6 @@ import {
   MinLength,
   ArrayMaxSize,
   Min,
-  ValidateNested,
 } from 'class-validator';
 import { Priority } from '../../enums/priority.enum';
 import { RecurrencePattern } from '../../value-objects/recurrence-pattern.interface';

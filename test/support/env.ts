@@ -1,3 +1,7 @@
+import { existsSync, readFileSync } from 'fs';
+import { join } from 'path';
+import { parse } from 'dotenv';
+
 /**
  * Environment for the end-to-end suite. Values already set in the environment
  * win, so CI can point the suite at its own Postgres and Redis.
@@ -7,7 +11,6 @@ const defaults: Record<string, string> = {
   DATABASE_HOST: 'localhost',
   DATABASE_PORT: '5434',
   DATABASE_USERNAME: 'postgres',
-  DATABASE_PASSWORD: 'postgres',
   DATABASE_NAME: 'task_management_e2e',
   DATABASE_POOL_MAX: '5',
   REDIS_HOST: 'localhost',
@@ -31,6 +34,16 @@ export function applyE2eEnv(): void {
     if (process.env[key] === undefined || process.env[key] === '') {
       process.env[key] = value;
     }
+  }
+  // The database password is not hardcoded: CI sets it, and locally it is
+  // read from the developer's .env (the same one docker compose uses).
+  if (!process.env.DATABASE_PASSWORD) {
+    const envFile = join(__dirname, '..', '..', '.env');
+    const local = existsSync(envFile) ? parse(readFileSync(envFile)) : {};
+    if (!local.DATABASE_PASSWORD) {
+      throw new Error('Set DATABASE_PASSWORD (or add it to .env) to run the e2e suite');
+    }
+    process.env.DATABASE_PASSWORD = local.DATABASE_PASSWORD;
   }
   // Never let the suite authenticate through the development bypass
   process.env.AUTH_DEV_BYPASS = 'false';

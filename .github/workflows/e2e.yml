@@ -23,7 +23,7 @@ jobs:
         image: postgres:16-alpine
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_PASSWORD: e2e-${{ github.run_id }}
           POSTGRES_DB: postgres
         ports:
           - 5432:5432
@@ -47,7 +47,7 @@ jobs:
       DATABASE_HOST: localhost
       DATABASE_PORT: 5432
       DATABASE_USERNAME: postgres
-      DATABASE_PASSWORD: postgres
+      DATABASE_PASSWORD: e2e-${{ github.run_id }}
       DATABASE_NAME: task_management_e2e
       REDIS_HOST: localhost
       REDIS_PORT: 6379
