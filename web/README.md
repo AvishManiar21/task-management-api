@@ -75,7 +75,7 @@ The app is a static site. Pick one host:
 **After deploying**, two settings outside this folder must include the new origin (for example `https://taskflow.vercel.app`):
 
 1. **Auth0** → Applications → the SPA application → add the origin to **Allowed Callback URLs**, **Allowed Logout URLs** and **Allowed Web Origins**. Without this, login fails with a callback mismatch.
-2. **API CORS** → on the API service, set `CORS_ORIGINS` to a comma-separated list of exact origins, e.g. `http://localhost:3000,https://taskflow.vercel.app`. The API splits this value into a list, so a lone `*` is matched literally and no browser origin is allowed.
+2. **API CORS** → on the API service, set `CORS_ORIGINS` to a comma-separated list of exact origins, e.g. `http://localhost:3000,https://taskflow.vercel.app`. `*` allows any origin; an explicit list is better once the site has a fixed address.
 
 ### Sessions and reloads
 
