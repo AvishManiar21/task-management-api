@@ -81,11 +81,19 @@ export class RoleService {
     }
 
     // Assign role
-    await this.userRoleRepo.save({
-      userId,
-      roleId,
-      assignedBy,
-    });
+    try {
+      await this.userRoleRepo.save({
+        userId,
+        roleId,
+        assignedBy,
+      });
+    } catch (error) {
+      // 23503 = foreign key violation: the user does not exist
+      if ((error as { code?: string })?.code === '23503') {
+        throw new NotFoundException(`User ${userId} not found`);
+      }
+      throw error;
+    }
 
     // Invalidate permission cache
     await this.authorizationService.invalidatePermissionCache(userId);

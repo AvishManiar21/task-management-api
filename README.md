@@ -427,6 +427,14 @@ npm run test:cov
 npm run test:e2e
 ```
 
+The suite in `test/` boots the full application against a real Postgres and Redis.
+Global setup drops and recreates the `task_management_e2e` database, runs the
+migrations and seeds test users; it uses Redis DB index 5 and flushes only that index.
+Tokens are RS256 JWTs signed by a local key whose JWKS is served from an in-process
+server (`AUTH0_JWKS_URI`, ignored in production); the Auth0 Management API is mocked.
+Defaults match `docker-compose.yml` (Postgres on 5434); override with the usual
+`DATABASE_*` / `REDIS_*` variables. CI runs it in `.github/workflows/e2e.yml`.
+
 ### Property-Based Tests
 
 ```bash

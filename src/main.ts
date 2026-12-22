@@ -1,11 +1,9 @@
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe, VersioningType } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { ConfigService } from '@common/config/config.service';
 import { LoggerService } from '@common/infrastructure/logging/logger.service';
-import helmet from 'helmet';
-import compression from 'compression';
+import { configureApp } from './app.setup';
 
 /**
  * Bootstrap Application
@@ -48,56 +46,10 @@ async function bootstrap() {
     logger,
   });
 
-  // Get configuration service
-  const configService = app.get(ConfigService);
-  const serverConfig = configService.getServerConfig();
-  const corsConfig = configService.getCorsConfig();
+  const serverConfig = app.get(ConfigService).getServerConfig();
 
-  // ===========================
-  // Global Middleware
-  // ===========================
-
-  // Security middleware (helmet)
-  app.use(helmet());
-
-  // Compression middleware
-  app.use(compression());
-
-  // CORS configuration
-  app.enableCors({
-    origin: corsConfig.origins,
-    credentials: corsConfig.credentials,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-ID', 'traceparent'],
-  });
-
-  // ===========================
-  // Global Pipes
-  // ===========================
-
-  // Validation pipe for DTO validation
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true, // Strip properties that don't have decorators
-      forbidNonWhitelisted: true, // Throw error if non-whitelisted properties
-      transform: true, // Transform payloads to DTO instances
-      transformOptions: {
-        enableImplicitConversion: true,
-      },
-    }),
-  );
-
-  // ===========================
-  // API Versioning
-  // ===========================
-
-  app.setGlobalPrefix('api', {
-    exclude: ['health', 'ready', 'health/deep', 'metrics'],
-  });
-  app.enableVersioning({
-    type: VersioningType.URI,
-    defaultVersion: '1',
-  });
+  // Middleware, validation, prefix and versioning (shared with the e2e tests)
+  configureApp(app);
 
   // ===========================
   // OpenAPI Documentation (Swagger)

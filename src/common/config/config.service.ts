@@ -38,6 +38,8 @@ export interface Auth0Config {
   clientSecret: string;
   audience: string;
   issuer: string;
+  /** Where the signing keys are fetched from */
+  jwksUri: string;
 }
 
 /**
@@ -202,12 +204,17 @@ export class ConfigService {
       );
     }
 
+    // AUTH0_JWKS_URI lets the end-to-end tests serve signing keys from a local
+    // server. It is ignored in production, where keys always come from the tenant.
+    const jwksOverride = this.isProduction() ? undefined : this.nestConfig.get<string>('AUTH0_JWKS_URI');
+
     return {
       domain,
       clientId,
       clientSecret,
       audience,
       issuer: `https://${domain}/`,
+      jwksUri: jwksOverride || `https://${domain}/.well-known/jwks.json`,
     };
   }
 
