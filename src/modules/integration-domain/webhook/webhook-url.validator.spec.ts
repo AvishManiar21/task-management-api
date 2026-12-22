@@ -28,11 +28,21 @@ describe('webhook URL validation', () => {
       'fe80::1',
       '::ffff:127.0.0.1',
       '::ffff:169.254.169.254',
+      // Hex forms, as produced by URL parsing of [::ffff:127.0.0.1]
+      '::ffff:7f00:1',
+      '::ffff:a9fe:a9fe',
+      '0:0:0:0:0:ffff:7f00:1',
+      '::ffff:0:7f00:1',
+      '::7f00:1',
+      '::127.0.0.1',
+      '64:ff9b::a00:1',
+      '64:ff9b::10.0.0.1',
+      '2001:db8::1',
     ])('rejects %s', (address) => {
       expect(isPublicAddress(address)).toBe(false);
     });
 
-    it.each(['8.8.8.8', '1.1.1.1', '172.32.0.1', '2606:4700:4700::1111', '::ffff:8.8.8.8'])('accepts %s', (address) => {
+    it.each(['8.8.8.8', '1.1.1.1', '172.32.0.1', '2606:4700:4700::1111', '::ffff:8.8.8.8', '::ffff:808:808', '64:ff9b::808:808'])('accepts %s', (address) => {
       expect(isPublicAddress(address)).toBe(true);
     });
   });
@@ -53,6 +63,8 @@ describe('webhook URL validation', () => {
       'https://127.0.0.1:8443/',
       'https://[::1]/hook',
       'https://10.0.0.5/hook',
+      'https://[::ffff:127.0.0.1]/hook',
+      'https://[::ffff:169.254.169.254]/latest/meta-data/',
     ])('rejects internal target %s', async (url) => {
       await expect(assertSafeWebhookUrl(url)).rejects.toThrow('public');
     });

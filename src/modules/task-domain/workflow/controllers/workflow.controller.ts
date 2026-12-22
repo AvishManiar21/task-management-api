@@ -7,7 +7,6 @@ import {
   Body,
   HttpCode,
   HttpStatus,
-  UseGuards,
   ParseUUIDPipe,
 } from '@nestjs/common';
 import {

@@ -55,7 +55,7 @@ export class NotificationService {
    * @param userId - User ID creating the notification (can be system)
    * @returns Created notification
    */
-  async send(dto: CreateNotificationDto, userId?: string): Promise<Notification> {
+  async send(dto: CreateNotificationDto, _userId?: string): Promise<Notification> {
     // Create notification
     const notification = this.notificationRepo.create({
       userId: dto.userId,

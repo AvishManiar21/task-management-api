@@ -243,7 +243,7 @@ export class AuthorizationService {
    * @param targetUserId - User being deleted
    * @returns true if authorized, false otherwise
    */
-  async canDeleteUser(actorId: string, targetUserId: string): Promise<boolean> {
+  async canDeleteUser(actorId: string, _targetUserId: string): Promise<boolean> {
     // Admin only
     return await this.hasPermission(actorId, 'user:delete');
   }

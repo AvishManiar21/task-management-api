@@ -25,6 +25,7 @@ describe('TaskService', () => {
 
   let taskRepository: Record<string, jest.Mock>;
   let taskHistoryRepository: Record<string, jest.Mock>;
+  let workflowStateRepository: { findOne: jest.Mock };
   let authorizationService: { isAdmin: jest.Mock; getUserRoleNames: jest.Mock };
   let userService: { getUserById: jest.Mock };
   let eventEmitter: { emit: jest.Mock };
@@ -49,6 +50,7 @@ describe('TaskService', () => {
       save: jest.fn().mockImplementation((t) => Promise.resolve({ ...t, version: t.version + 1 })),
       softDelete: jest.fn().mockResolvedValue(undefined),
     };
+    workflowStateRepository = { findOne: jest.fn() };
     taskHistoryRepository = {
       create: jest.fn().mockImplementation((h) => h),
       save: jest.fn().mockResolvedValue(undefined),
@@ -67,7 +69,7 @@ describe('TaskService', () => {
     service = new TaskService(
       taskRepository as any,
       {} as any,
-      {} as any,
+      workflowStateRepository as any,
       {} as any,
       taskHistoryRepository as any,
       authorizationService as any,
@@ -113,6 +115,33 @@ describe('TaskService', () => {
       await expect(service.assertCanModify(task, actor, 'delete')).rejects.toThrow(
         'Only the creator or an admin can delete this task',
       );
+    });
+  });
+
+  describe('create', () => {
+    beforeEach(() => {
+      taskRepository.create = jest.fn().mockImplementation((t) => t);
+      taskRepository.save = jest.fn().mockImplementation((t) => Promise.resolve({ ...t, id: 'task-new' }));
+    });
+
+    it('starts a task on a chosen workflow in that workflow initial state', async () => {
+      workflowStateRepository.findOne.mockImplementation(({ where }) =>
+        Promise.resolve(where.isInitial ? { id: 'open-1', workflowId: 'wf-2' } : { id: where.id, workflowId: 'wf-2' }),
+      );
+
+      const created = await service.create({ title: 'Custom flow', workflowId: 'wf-2' } as any, CREATOR);
+
+      expect(workflowStateRepository.findOne).toHaveBeenCalledWith({ where: { workflowId: 'wf-2', isInitial: true } });
+      expect(created).toMatchObject({ workflowId: 'wf-2', currentStateId: 'open-1' });
+    });
+
+    it('rejects a workflow without an initial state before saving', async () => {
+      workflowStateRepository.findOne.mockResolvedValue(null);
+
+      await expect(service.create({ title: 'x', workflowId: 'missing' } as any, CREATOR)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(taskRepository.save).not.toHaveBeenCalled();
     });
   });
 

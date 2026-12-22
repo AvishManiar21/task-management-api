@@ -13,7 +13,6 @@ jest.mock('jose');
 
 describe('AuthGuard', () => {
   let guard: AuthGuard;
-  let configService: jest.Mocked<ConfigService>;
   let cacheService: jest.Mocked<CacheService>;
   let userService: jest.Mocked<UserService>;
 
@@ -56,6 +55,7 @@ describe('AuthGuard', () => {
       getAuth0Config: jest.fn().mockReturnValue({
         domain: 'test.auth0.com',
         issuer: 'https://test.auth0.com/',
+        jwksUri: 'https://test.auth0.com/.well-known/jwks.json',
         audience: 'https://api.example.com',
         clientId: 'test-client-id',
         clientSecret: 'test-client-secret',
@@ -84,7 +84,6 @@ describe('AuthGuard', () => {
     }).compile();
 
     guard = module.get<AuthGuard>(AuthGuard);
-    configService = module.get(ConfigService);
     cacheService = module.get(CacheService);
     userService = module.get(UserService);
   });

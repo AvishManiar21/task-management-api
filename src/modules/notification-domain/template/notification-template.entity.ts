@@ -6,7 +6,7 @@ import {
   UpdateDateColumn,
   Index,
 } from 'typeorm';
-import { NotificationType } from '../enums/notification-type.enum';
+
 import { NotificationChannel } from '../enums/notification-channel.enum';
 
 /**

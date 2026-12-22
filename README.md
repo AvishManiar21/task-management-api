@@ -1,5 +1,7 @@
 # Task Management API
 
+[![CI](https://github.com/AvishManiar21/task-management-api/actions/workflows/ci.yml/badge.svg)](https://github.com/AvishManiar21/task-management-api/actions/workflows/ci.yml)
+
 A comprehensive, production-ready REST API for task management with advanced features including user management, RBAC, workflows, notifications, webhooks, and API key management.
 
 **Live demo:** [API docs (Swagger)](https://task-management-api-lm5q.onrender.com/api/docs) · Health check: [`/health`](https://task-management-api-lm5q.onrender.com/health)
@@ -211,18 +213,33 @@ npm run build
 npm run start:prod
 ```
 
-### Using Docker (Optional)
+### Run with Docker
+
+`docker compose --profile app up --build` starts PostgreSQL, Redis, a one-off `migrate` container and the API on http://localhost:3001. Plain `docker compose up` (as in the quick start) still starts only PostgreSQL and Redis.
 
 ```bash
-# Build and start containers
-docker-compose up -d
+cp .env.example .env   # compose reads DATABASE_PASSWORD, Auth0 and JWT values from it
+# Build the image and start everything (API waits for healthy Postgres/Redis and finished migrations)
+docker compose --profile app up --build -d
 
-# View logs
-docker-compose logs -f
+# Check the API
+curl http://localhost:3001/health
 
-# Stop containers
-docker-compose down
+# Logs / stop
+docker compose --profile app logs -f api
+docker compose --profile app down
 ```
+
+The image (`Dockerfile`) is a multi-stage `node:22-alpine` build that ships only `dist/` and production dependencies and runs as the non-root `node` user. Migrations run from the compiled data source (`dist/data-source.js`), so no TypeScript tooling is needed at runtime:
+
+```bash
+docker compose --profile app run --rm migrate   # apply pending migrations
+# or, against any database:
+docker run --rm -e DATABASE_HOST=... -e DATABASE_PASSWORD=... task-management-api:local \
+  node node_modules/typeorm/cli.js migration:run -d dist/data-source.js
+```
+
+`DATABASE_PASSWORD`, Auth0 and `JWT_SECRET` values are read from your shell or the local `.env` file.
 
 ## 📚 API Documentation
 
@@ -409,6 +426,14 @@ npm run test:cov
 ```bash
 npm run test:e2e
 ```
+
+The suite in `test/` boots the full application against a real Postgres and Redis.
+Global setup drops and recreates the `task_management_e2e` database, runs the
+migrations and seeds test users; it uses Redis DB index 5 and flushes only that index.
+Tokens are RS256 JWTs signed by a local key whose JWKS is served from an in-process
+server (`AUTH0_JWKS_URI`, ignored in production); the Auth0 Management API is mocked.
+Defaults match `docker-compose.yml` (Postgres on 5434); override with the usual
+`DATABASE_*` / `REDIS_*` variables. CI runs it in `.github/workflows/e2e.yml`.
 
 ### Property-Based Tests
 

@@ -29,6 +29,9 @@ export class CreateUserDomainSchema1700000000001 implements MigrationInterface {
   name = 'CreateUserDomainSchema1700000000001';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
+    // uuid_generate_v4() below needs the extension on a fresh database
+    await queryRunner.query(`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`);
+
     // Create teams table
     await queryRunner.query(`
       CREATE TABLE "teams" (

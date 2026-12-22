@@ -100,7 +100,7 @@ import { LoggerService } from './logger.service';
           userId: req.user?.id,
         }),
         // Customize what gets logged per request
-        customSuccessMessage: (req: any, res: any) => {
+        customSuccessMessage: (req: any, _res: any) => {
           return `${req.method} ${req.url} completed`;
         },
         customErrorMessage: (req: any, res: any, err: any) => {

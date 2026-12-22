@@ -375,7 +375,7 @@ export class UserController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async getUserActivity(
     @Param('id', ParseUUIDPipe) id: string,
-    @CurrentUser() currentUser: User,
+    @CurrentUser() _currentUser: User,
   ): Promise<any> {
     // TODO: Implement activity tracking
     // For now, return placeholder data

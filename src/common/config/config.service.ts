@@ -38,6 +38,8 @@ export interface Auth0Config {
   clientSecret: string;
   audience: string;
   issuer: string;
+  /** Where the signing keys are fetched from */
+  jwksUri: string;
 }
 
 /**
@@ -202,12 +204,17 @@ export class ConfigService {
       );
     }
 
+    // AUTH0_JWKS_URI lets the end-to-end tests serve signing keys from a local
+    // server. It is ignored in production, where keys always come from the tenant.
+    const jwksOverride = this.isProduction() ? undefined : this.nestConfig.get<string>('AUTH0_JWKS_URI');
+
     return {
       domain,
       clientId,
       clientSecret,
       audience,
       issuer: `https://${domain}/`,
+      jwksUri: jwksOverride || `https://${domain}/.well-known/jwks.json`,
     };
   }
 
@@ -289,9 +296,18 @@ export class ConfigService {
    *
    * @returns CORS configuration
    */
-  getCorsConfig() {
+  getCorsConfig(): { origins: true | string[]; credentials: boolean } {
+    const origins = this.nestConfig
+      .get<string>('CORS_ORIGINS', '*')
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean);
+
     return {
-      origins: this.nestConfig.get<string>('CORS_ORIGINS', '*').split(','),
+      // The cors middleware matches list entries literally, so a '*' entry
+      // never matched and no Access-Control-Allow-Origin header was sent.
+      // `true` reflects the request origin, which is what '*' is meant to allow.
+      origins: origins.length === 0 || origins.includes('*') ? true : origins,
       credentials: this.nestConfig.get<string>('CORS_CREDENTIALS', 'true') === 'true',
     };
   }

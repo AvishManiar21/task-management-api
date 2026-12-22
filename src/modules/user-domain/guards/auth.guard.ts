@@ -252,7 +252,7 @@ export class AuthGuard implements CanActivate {
     const auth0Config = this.configService.getAuth0Config();
 
     // Get JWKS (JSON Web Key Set) from Auth0, reusing the cached key set
-    const url = `https://${auth0Config.domain}/.well-known/jwks.json`;
+    const url = auth0Config.jwksUri;
     if (!this.jwks || this.jwks.url !== url) {
       this.jwks = {
         url,

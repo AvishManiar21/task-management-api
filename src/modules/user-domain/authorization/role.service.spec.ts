@@ -103,6 +103,15 @@ describe('RoleService', () => {
       await expect(service.assignRole('user-123', 'missing', 'admin-123')).rejects.toThrow(NotFoundException);
     });
 
+    it('throws NotFoundException if the user does not exist', async () => {
+      roleRepo.findOne.mockResolvedValue(createMockRole('MEMBER'));
+      userRoleRepo.userHasRole.mockResolvedValue(false);
+      userRoleRepo.save.mockRejectedValue(Object.assign(new Error('violates foreign key constraint'), { code: '23503' }));
+
+      await expect(service.assignRole('missing-user', 'role-member', 'admin-123')).rejects.toThrow(NotFoundException);
+      expect(authorizationService.invalidatePermissionCache).not.toHaveBeenCalled();
+    });
+
     it('is idempotent when the user already has the role', async () => {
       roleRepo.findOne.mockResolvedValue(createMockRole('MEMBER'));
       userRoleRepo.userHasRole.mockResolvedValue(true);

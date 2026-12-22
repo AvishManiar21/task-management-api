@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { DataSource, Repository, Like, IsNull } from 'typeorm';
+import { DataSource, Repository, IsNull } from 'typeorm';
 import { User } from './user.entity';
 
 /**
