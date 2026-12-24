@@ -4,7 +4,7 @@
 
 A comprehensive, production-ready REST API for task management with advanced features including user management, RBAC, workflows, notifications, webhooks, and API key management.
 
-**Live demo:** [API docs (Swagger)](https://task-management-api-lm5q.onrender.com/api/docs) · Health check: [`/health`](https://task-management-api-lm5q.onrender.com/health)
+**Live demo:** [Web app](https://task-management-web-8kuf.onrender.com) · [API docs (Swagger)](https://task-management-api-lm5q.onrender.com/api/docs) · Health check: [`/health`](https://task-management-api-lm5q.onrender.com/health)
 
 > Hosted on Render's free plan, so the first request after a quiet period can take about a minute while the service wakes up.
 
@@ -302,7 +302,7 @@ http://localhost:3001/api/docs
 
 ## ☁️ Deploying to Render
 
-`render.yaml` is a Render Blueprint that creates the API web service, a PostgreSQL database and a Key Value (Redis) instance.
+`render.yaml` is a Render Blueprint that creates the API web service, the web frontend (a static site built from `web/`), a PostgreSQL database and a Key Value (Redis) instance.
 
 1. In the Render dashboard choose **New > Blueprint** and pick this repository.
 2. Fill in the values Render asks for: `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET` and `CORS_ORIGINS`. The dev login bypass is refused in production, so a real Auth0 tenant is required.
