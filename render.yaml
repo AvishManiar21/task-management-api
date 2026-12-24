@@ -1,4 +1,4 @@
-# Render Blueprint: API web service, PostgreSQL and Key Value (Redis).
+# Render Blueprint: API web service, web frontend (static site), PostgreSQL and Key Value (Redis).
 # Create it from the Render dashboard: New > Blueprint, then pick this repo.
 # You are asked for the values marked `sync: false` when the Blueprint is created.
 
@@ -83,6 +83,20 @@ services:
         value: "60000"
       - key: WEBHOOK_ALLOW_PRIVATE_URLS
         value: "false"
+
+  - type: web
+    name: task-management-web
+    runtime: static
+    branch: master
+    rootDir: web
+    buildCommand: npm install && npm run build
+    staticPublishPath: out
+    buildFilter:
+      paths:
+        - web/**
+    # The NEXT_PUBLIC_* defaults in web/ point at the live API and Auth0 tenant.
+    # Set NEXT_PUBLIC_API_URL, NEXT_PUBLIC_AUTH0_DOMAIN, NEXT_PUBLIC_AUTH0_CLIENT_ID
+    # and NEXT_PUBLIC_AUTH0_AUDIENCE here to point a copy at your own services.
 
   - type: keyvalue
     name: task-management-cache
