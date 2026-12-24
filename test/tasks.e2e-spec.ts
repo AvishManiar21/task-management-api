@@ -185,6 +185,24 @@ describe('Tasks', () => {
         .expect(200);
       expect(list.body.tasks.map((t: { id: string }) => t.id)).toContain(task.id);
     });
+
+    it('requires a comment on transitions marked requiresComment', async () => {
+      const task = await createTask(ctx, 'alice');
+      const cancel = (body: Record<string, unknown>) =>
+        ctx
+          .http()
+          .patch(`/api/v1/tasks/${task.id}/transition`)
+          .set(bearer(ctx.tokens.alice))
+          .send({ toStateId: wf.state.CANCELLED, version: 1, ...body });
+
+      const missing = await cancel({}).expect(400);
+      expect(JSON.stringify(missing.body)).toContain('requires a comment');
+      await cancel({ comment: '   ' }).expect(400);
+      expect((await getTask(ctx, task.id)).currentStateId).toBe(wf.state.TODO);
+
+      const cancelled = await cancel({ comment: 'Duplicate of another task' }).expect(200);
+      expect(cancelled.body.currentStateId).toBe(wf.state.CANCELLED);
+    });
   });
 
   describe('delete', () => {

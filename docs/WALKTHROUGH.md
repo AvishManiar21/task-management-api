@@ -65,8 +65,8 @@ Click a task card to open its details panel.
   | IN_REVIEW | DONE, back to IN_PROGRESS*, CANCELLED* |
   | DONE | reopen to TODO* |
 
-  \* The workflow marks these moves as needing a comment, and the web app won't make the move until
-  you write one. The API itself doesn't enforce this yet; see [known gaps](#known-gaps).
+  \* These moves need a comment explaining why. The web app asks for one, and the API rejects the move
+  without it.
 
 - **Delete task:** asks you to confirm first. Deleting is a soft delete, so the task disappears from
   the board but its history is kept.
@@ -223,8 +223,9 @@ curl -s -X PATCH $API/api/v1/tasks/$TASK_ID/transition \
   -d "{\"toStateId\":\"IN_PROGRESS_STATE_ID\",\"version\":$VERSION}"
 ```
 
-A move the workflow doesn't allow, such as TODO → DONE, returns `400`. Add `"comment":"why"` to
-record a reason. The web app requires one for moves marked `requiresComment`.
+A move the workflow doesn't allow, such as TODO → DONE, returns `400`. Moves marked
+`requiresComment`, such as cancelling or reopening, also return `400` unless the body includes
+`"comment":"why"`.
 
 ### Delete a task
 
@@ -296,7 +297,7 @@ These show the parts of the design that a quick look misses:
 1. **Optimistic locking.** Open the same task in two browser tabs. Edit it in one, then try to edit it
    in the other. The second tab is told the task changed instead of silently overwriting it.
 2. **Workflow rules.** Try to move a TODO task straight to DONE through the API. It's refused, because
-   the workflow has no such transition.
+   the workflow has no such transition. Then try cancelling a task without a comment: also refused.
 3. **Access control.** Create a second account. As that user, try to delete a task the first user
    created: `403`. Make the second user an Observer, and the edit buttons disappear.
 4. **Rate limiting.** Send sign-up requests in a quick loop. After 5 in a minute the API answers `429`.
@@ -309,8 +310,6 @@ These show the parts of the design that a quick look misses:
 
 Things the code doesn't do yet, so you're not surprised:
 
-- **Transition comments aren't enforced by the API.** The web app requires a comment for moves marked
-  `requiresComment`, but `PATCH /tasks/:id/transition` accepts them without one.
 - **Some Auth0 sign-up errors come back as `502`.** For example, a password Auth0 considers too common
   returns `502` instead of a clearer `400`.
 - **Comments and attachments** exist in the data model but have no API routes yet.
