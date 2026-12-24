@@ -193,7 +193,7 @@ non-root user and ships only compiled code and production dependencies.
 ### Unit tests
 
 ```bash
-npm test                 # 218 tests
+npm test                 # 225 tests
 npm run test:cov         # with a coverage report in coverage/
 npm run test:pbt         # property-based tests only
 npm run lint:check       # ESLint
@@ -205,7 +205,7 @@ npx tsc --noEmit         # type-check
 The e2e suite boots the full application against the Docker Postgres and Redis from step 3.
 
 ```bash
-npm run test:e2e         # 132 tests
+npm run test:e2e         # 153 tests
 ```
 
 What it does:
@@ -221,7 +221,7 @@ It reads `DATABASE_PASSWORD` from your shell or from `.env`.
 ### Web tests
 
 ```bash
-cd web && npm test       # 44 tests
+cd web && npm test       # 62 tests
 ```
 
 ### Load test

@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ForbiddenException } from '@nestjs/common';
 import { AuthorizationService } from '../authorization/authorization.service';
 import { UserController } from './user.controller';
+import { WorkspaceService } from '../workspace/workspace.service';
 import { UserService } from './user.service';
 import { RoleService } from '../authorization/role.service';
 import { TeamService } from '../team/team.service';
@@ -66,6 +67,8 @@ describe('UserController', () => {
         { provide: RoleService, useValue: mockRoleService },
         { provide: TeamService, useValue: mockTeamService },
         { provide: AuthorizationService, useValue: { canUpdateUser: jest.fn().mockResolvedValue(true) } },
+        // Everyone visible, as for a platform admin; the sharing rule is covered end to end
+        { provide: WorkspaceService, useValue: { visibleUserIds: jest.fn().mockResolvedValue(null) } },
       ],
     }).compile();
 
@@ -118,7 +121,7 @@ describe('UserController', () => {
       userService.getUserById.mockResolvedValue(user);
 
       // Act
-      const result = await controller.getUserById(user.id);
+      const result = await controller.getUserById(user.id, user);
 
       // Assert
       expect(userService.getUserById).toHaveBeenCalledWith(user.id);
@@ -283,7 +286,7 @@ describe('UserController', () => {
       roleService.getUserRoles.mockResolvedValue(roles as any);
 
       // Act
-      const result = await controller.getUserRoles(userId);
+      const result = await controller.getUserRoles(userId, createMockUser());
 
       // Assert
       expect(roleService.getUserRoles).toHaveBeenCalledWith(userId);

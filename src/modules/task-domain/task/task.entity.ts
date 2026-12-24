@@ -73,6 +73,10 @@ export class Task {
   /**
    * Associated workflow ID
    */
+  @Column({ type: 'uuid', name: 'workspace_id' })
+  @Index()
+  workspaceId: string;
+
   @Column({ type: 'uuid', name: 'workflow_id' })
   @Index()
   workflowId: string;

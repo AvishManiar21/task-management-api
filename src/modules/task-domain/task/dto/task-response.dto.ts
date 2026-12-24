@@ -22,6 +22,10 @@ export class TaskResponseDto {
   @Expose()
   description: string;
 
+  @ApiProperty({ description: 'Workspace the task belongs to' })
+  @Expose()
+  workspaceId: string;
+
   @ApiProperty({ description: 'Workflow ID', example: '550e8400-e29b-41d4-a716-446655440001' })
   @Expose()
   workflowId: string;

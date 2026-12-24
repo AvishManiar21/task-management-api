@@ -19,6 +19,7 @@ const workflow: Workflow = {
 };
 
 const makeTask = (id: string, state: string, priority: Task['priority'] = 'MEDIUM'): Task => ({
+  workspaceId: 'ws-1',
   id,
   title: id,
   description: null,

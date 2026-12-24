@@ -25,6 +25,7 @@ export interface Role {
 
 export interface Task {
   id: string;
+  workspaceId: string;
   title: string;
   description: string | null;
   workflowId: string;
@@ -103,6 +104,7 @@ export interface CreateTaskInput {
   dueDate?: string;
   assigneeId?: string;
   workflowId?: string;
+  workspaceId?: string;
 }
 
 export interface UpdateTaskInput {
@@ -118,4 +120,49 @@ export interface RegisterInput {
   email: string;
   password: string;
   name: string;
+}
+
+/** Roles inside a team (a "workspace" in the API). */
+export type WorkspaceRole = 'OWNER' | 'ADMIN' | 'MEMBER' | 'VIEWER';
+
+export const WORKSPACE_ROLES: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
+
+export interface Workspace {
+  id: string;
+  name: string;
+  role: WorkspaceRole;
+  memberCount: number;
+  createdAt: string;
+  joinedAt?: string;
+}
+
+export interface WorkspaceMember {
+  userId: string;
+  name: string | null;
+  displayName: string | null;
+  email: string;
+  role: WorkspaceRole;
+  isActive: boolean;
+  joinedAt: string;
+}
+
+export interface WorkspaceInvite {
+  id: string;
+  workspaceId: string;
+  workspaceName: string | null;
+  email: string;
+  role: WorkspaceRole;
+  invitedBy: { id: string; name: string | null };
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface CreatedInvite extends WorkspaceInvite {
+  /** Shown once; only a hash is stored. */
+  token: string;
+}
+
+export interface InvitePreview extends WorkspaceInvite {
+  status: 'pending' | 'accepted' | 'revoked' | 'expired';
+  forYou: boolean;
 }

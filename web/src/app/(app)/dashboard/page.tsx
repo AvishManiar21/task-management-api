@@ -6,13 +6,15 @@ import { useSession } from '@/components/Session';
 import { TaskCard } from '@/components/TaskCard';
 import { TaskDrawer } from '@/components/TaskDrawer';
 import { TaskForm, type TaskFormValues } from '@/components/TaskForm';
+import { TeamOnboarding } from '@/components/team/CreateTeamForm';
+import { InviteInbox } from '@/components/team/InviteInbox';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { ApiError } from '@/lib/api';
 import { buildColumns } from '@/lib/board';
 import { withViewTransition } from '@/lib/motion';
-import { canCreateTask } from '@/lib/permissions';
+import { canCreateTask, withArticle } from '@/lib/permissions';
 import type { Task, Workflow } from '@/lib/types';
 
 type Filter = 'all' | 'mine' | 'created';
@@ -25,7 +27,8 @@ const FILTERS: { id: Filter; label: string }[] = [
 
 export default function DashboardPage() {
   const api = useApi();
-  const { me, users, viewer, userById } = useSession();
+  const { me, viewer, userById, workspace, assignable } = useSession();
+  const workspaceId = workspace?.id ?? null;
   const [tasks, setTasks] = useState<Task[]>([]);
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -37,8 +40,9 @@ export default function DashboardPage() {
   const [openId, setOpenId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    if (!workspaceId) return;
     try {
-      const [taskList, workflowList] = await Promise.all([api.listTasks(), api.listWorkflows()]);
+      const [taskList, workflowList] = await Promise.all([api.listTasks({ workspaceId }), api.listWorkflows()]);
       setTasks(taskList.tasks);
       setWorkflows(workflowList);
       setStatus('ready');
@@ -46,10 +50,12 @@ export default function DashboardPage() {
       setLoadError(err instanceof ApiError ? err.message : 'Could not load tasks.');
       setStatus('error');
     }
-  }, [api]);
+  }, [api, workspaceId]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load the board when the team changes
+    setStatus('loading');
+    setOpenId(null);
     void load();
   }, [load]);
 
@@ -92,6 +98,7 @@ export default function DashboardPage() {
         ...(values.dueDate ? { dueDate: values.dueDate } : {}),
         ...(values.assigneeId ? { assigneeId: values.assigneeId } : {}),
         ...(defaultWorkflow ? { workflowId: defaultWorkflow.id } : {}),
+        ...(workspaceId ? { workspaceId } : {}),
       });
       upsert(task);
       setCreating(false);
@@ -101,10 +108,25 @@ export default function DashboardPage() {
     }
   };
 
+  if (!workspace) {
+    return (
+      <div className="space-y-6">
+        <InviteInbox />
+        <TeamOnboarding />
+      </div>
+    );
+  }
+
   return (
     <div>
+      <div className="mb-6 empty:hidden">
+        <InviteInbox />
+      </div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
+          <p className="font-mono text-[11px] uppercase tracking-wider text-slate-500">
+            {workspace.name} <span aria-hidden="true">·</span> you&apos;re {withArticle(workspace.role)}
+          </p>
           <h1 className="text-3xl font-semibold tracking-[-0.025em]">Board</h1>
           <p className="tabular mt-1 font-mono text-xs text-slate-500">
             {status === 'ready' ? `${visible.length} ${visible.length === 1 ? 'task' : 'tasks'}` : 'Your tasks, grouped by workflow state.'}
@@ -135,7 +157,7 @@ export default function DashboardPage() {
               <span aria-hidden="true">+</span> New task
             </Button>
           ) : (
-            <span className="text-sm text-slate-500">Read-only access</span>
+            <span className="text-sm text-slate-500">{workspace.role === 'VIEWER' ? 'Viewers can read but not change tasks' : 'Read-only access'}</span>
           )}
         </div>
       </div>
@@ -245,7 +267,7 @@ export default function DashboardPage() {
             <Alert tone="error">{createError}</Alert>
           </div>
         )}
-        <TaskForm idPrefix="new-task" users={users} submitLabel="Create task" onSubmit={create} onCancel={() => setCreating(false)} />
+        <TaskForm idPrefix="new-task" users={assignable} submitLabel="Create task" onSubmit={create} onCancel={() => setCreating(false)} />
       </Modal>
 
       <Modal open={!!openTask} onClose={() => setOpenId(null)} title="Task details" variant="drawer">
@@ -255,7 +277,7 @@ export default function DashboardPage() {
             task={openTask}
             api={api}
             workflows={workflows}
-            users={users}
+            users={assignable}
             viewer={viewer}
             userById={userById}
             onChanged={upsert}

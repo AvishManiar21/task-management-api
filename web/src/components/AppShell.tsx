@@ -9,20 +9,47 @@ import { RequireSession, useSession } from './Session';
 
 const NAV = [
   { href: '/dashboard/', label: 'Board' },
+  { href: '/team/', label: 'Team' },
   { href: '/notifications/', label: 'Notifications' },
   { href: '/profile/', label: 'Profile' },
 ];
 
 function Nav() {
   const pathname = usePathname();
-  const { unread, me } = useSession();
+  const { unread, me, workspaces, workspace, switchWorkspace, invites } = useSession();
   const { logout } = useAuth0();
 
   return (
     <header className="sticky top-0 z-20 border-b border-rule bg-paper/90 backdrop-blur-sm">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 gap-y-1 px-4 sm:px-6">
-        <div className="py-3">
+        <div className="flex items-center gap-3 py-3">
           <Logo href="/dashboard/" />
+          {workspaces.length > 0 && workspace && (
+            <>
+              <span aria-hidden="true" className="text-slate-300">/</span>
+              {workspaces.length === 1 ? (
+                <span className="max-w-[12rem] truncate text-sm font-medium">{workspace.name}</span>
+              ) : (
+                <label className="relative">
+                  <span className="sr-only">Team</span>
+                  <select
+                    value={workspace.id}
+                    onChange={(e) => switchWorkspace(e.target.value)}
+                    className="max-w-[12rem] cursor-pointer appearance-none truncate rounded-md bg-transparent py-1 pl-2 pr-6 text-sm font-medium hover:bg-slate-200/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-ink"
+                  >
+                    {workspaces.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                  </select>
+                  <span aria-hidden="true" className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-[10px] text-slate-500">
+                    ▾
+                  </span>
+                </label>
+              )}
+            </>
+          )}
         </div>
         <nav aria-label="Main" className="order-3 -mx-1 flex w-full gap-1 overflow-x-auto sm:order-none sm:w-auto">
           {NAV.map((item) => {
@@ -37,6 +64,12 @@ function Nav() {
                 }`}
               >
                 {item.label}
+                {item.href === '/team/' && invites.length > 0 && (
+                  <span className="tabular animate-rise rounded-full bg-brand-600 px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-white">
+                    {invites.length}
+                    <span className="sr-only"> pending {invites.length === 1 ? 'invite' : 'invites'}</span>
+                  </span>
+                )}
                 {item.href === '/notifications/' && unread > 0 && (
                   <span className="tabular animate-rise rounded-full bg-brand-600 px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-white">
                     {unread > 99 ? '99+' : unread}

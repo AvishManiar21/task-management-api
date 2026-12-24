@@ -11,6 +11,9 @@ export const TEAM = {
   beta: 'bbbb0000-0000-4000-8000-00000000000b',
 } as const;
 
+/** The workspace every seeded user belongs to (admin owns it). */
+export const WORKSPACE_ID = 'cccc0000-0000-4000-8000-00000000000c';
+
 export const SYSTEM_USER_ID = '00000000-0000-0000-0000-000000000000';
 
 /** An id that matches no row */

@@ -8,6 +8,7 @@ import {
   Param,
   Query,
   ForbiddenException,
+  NotFoundException,
   HttpCode,
   HttpStatus,
   ParseUUIDPipe,
@@ -17,6 +18,7 @@ import { UserService } from './user.service';
 import { RoleService } from '../authorization/role.service';
 import { TeamService } from '../team/team.service';
 import { AuthorizationService } from '../authorization/authorization.service';
+import { WorkspaceService } from '../workspace/workspace.service';
 import { Public } from '../decorators/public.decorator';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../decorators/current-user.decorator';
@@ -61,7 +63,20 @@ export class UserController {
     private readonly roleService: RoleService,
     private readonly teamService: TeamService,
     private readonly authorizationService: AuthorizationService,
+    private readonly workspaceService: WorkspaceService,
   ) {}
+
+  /**
+   * People are visible to each other only when they share a team, so one
+   * team cannot list another's members. Platform admins see everyone.
+   * Others get 404, as if the user did not exist.
+   */
+  private async assertVisible(actor: User & { isM2M?: boolean }, userId: string): Promise<void> {
+    const visible = await this.workspaceService.visibleUserIds(actor);
+    if (visible && !visible.has(userId)) {
+      throw new NotFoundException(`User ${userId} not found`);
+    }
+  }
 
   /**
    * Register new user
@@ -159,7 +174,8 @@ export class UserController {
   @ApiResponse({ status: 200, description: 'User profile', type: UserResponseDto })
   @ApiResponse({ status: 404, description: 'User not found' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async getUserById(@Param('id', ParseUUIDPipe) id: string): Promise<UserResponseDto> {
+  async getUserById(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() currentUser: User): Promise<UserResponseDto> {
+    await this.assertVisible(currentUser, id);
     const user = await this.userService.getUserById(id);
     return plainToInstance(UserResponseDto, user, { excludeExtraneousValues: true });
   }
@@ -254,11 +270,13 @@ export class UserController {
     // Default to contextual search (active users only) if no query provided
     const contextual = filters.isActive !== false;
 
-    const users = await this.userService.searchUsers(
+    const found = await this.userService.searchUsers(
       filters.query || '',
       contextual,
       currentUser.id,
     );
+    const visible = await this.workspaceService.visibleUserIds(currentUser);
+    const users = visible ? found.filter((user) => visible.has(user.id)) : found;
 
     return users.map((user) =>
       plainToInstance(UserResponseDto, user, { excludeExtraneousValues: true }),
@@ -375,8 +393,9 @@ export class UserController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async getUserActivity(
     @Param('id', ParseUUIDPipe) id: string,
-    @CurrentUser() _currentUser: User,
+    @CurrentUser() currentUser: User,
   ): Promise<any> {
+    await this.assertVisible(currentUser, id);
     // TODO: Implement activity tracking
     // For now, return placeholder data
     return {
@@ -405,7 +424,8 @@ export class UserController {
   @ApiResponse({ status: 200, description: 'User roles' })
   @ApiResponse({ status: 404, description: 'User not found' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async getUserRoles(@Param('id', ParseUUIDPipe) id: string): Promise<any> {
+  async getUserRoles(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() currentUser: User): Promise<any> {
+    await this.assertVisible(currentUser, id);
     const roles = await this.roleService.getUserRoles(id);
     return roles;
   }
