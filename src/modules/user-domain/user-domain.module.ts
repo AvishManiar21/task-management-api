@@ -10,6 +10,9 @@ import { Role } from './authorization/role.entity';
 import { Permission } from './authorization/permission.entity';
 import { UserRole } from './authorization/user-role.entity';
 import { RolePermission } from './authorization/role-permission.entity';
+import { Workspace } from './workspace/workspace.entity';
+import { WorkspaceMember } from './workspace/workspace-member.entity';
+import { WorkspaceInvite } from './workspace/workspace-invite.entity';
 
 // Repositories
 import { UserRepository } from './user/user.repository';
@@ -24,6 +27,7 @@ import { UserService } from './user/user.service';
 import { AuthorizationService } from './authorization/authorization.service';
 import { RoleService } from './authorization/role.service';
 import { TeamService } from './team/team.service';
+import { WorkspaceService } from './workspace/workspace.service';
 
 // Adapters
 import { Auth0Adapter } from './adapters/auth0.adapter';
@@ -34,6 +38,7 @@ import { PermissionsGuard } from './guards/permissions.guard';
 
 // Controllers
 import { UserController } from './user/user.controller';
+import { InviteController, WorkspaceController } from './workspace/workspace.controller';
 
 // Infrastructure imports
 import { ConfigService } from '@common/config/config.service';
@@ -92,6 +97,9 @@ import { DatabaseModule } from '@common/infrastructure/database/database.module'
       Permission,
       UserRole,
       RolePermission,
+      Workspace,
+      WorkspaceMember,
+      WorkspaceInvite,
     ]),
 
     // Infrastructure modules
@@ -103,6 +111,8 @@ import { DatabaseModule } from '@common/infrastructure/database/database.module'
 
   controllers: [
     UserController,
+    WorkspaceController,
+    InviteController,
   ],
 
   providers: [
@@ -119,6 +129,7 @@ import { DatabaseModule } from '@common/infrastructure/database/database.module'
     AuthorizationService,
     RoleService,
     TeamService,
+    WorkspaceService,
 
     // Adapters
     Auth0Adapter,
@@ -161,6 +172,7 @@ import { DatabaseModule } from '@common/infrastructure/database/database.module'
     AuthorizationService, // All domains need this for permission checks
     RoleService, // For role management across domains
     TeamService, // For team-based filtering in other domains
+    WorkspaceService, // Task scoping and webhook delivery
 
     // Export guards for use in other controllers
     AuthGuard,

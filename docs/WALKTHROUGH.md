@@ -31,13 +31,41 @@ Click **Log in**. You're sent to Auth0's sign-in page, and after signing in you 
 The web app never sees your password. Auth0 handles it, and the app receives a short-lived access
 token (an RS256 JWT). Every API call sends that token, and the API checks it against Auth0's public keys.
 
-### 3. The board
+### 3. Your team
 
-The board has one column per workflow state: **TODO**, **IN_PROGRESS**, **IN_REVIEW**, **DONE** and
+The first time you log in you have no team yet, so the app asks you to **start a team**. Name it and
+you become its **Owner**. If someone already invited you, the invite appears at the top instead:
+click **Join team**.
+
+Open the **Team** page to manage it:
+
+- **Invite someone:** enter their email and pick a role, then click **Create link** and send them
+  the link. It only works for that email address, expires in 7 days and is shown only once. If they
+  already have an account, the invite also appears in their app.
+- **Members:** change someone's role from the drop-down, or remove them. Removing someone unassigns
+  their open tasks in this team.
+- **Pending invites:** revoke a link that hasn't been used yet.
+- **Rename** or, as an owner, **delete** the team.
+
+| Role | What it can do |
+| --- | --- |
+| Owner | Everything an admin can do, plus managing admins and owners, and deleting the team |
+| Admin | Invites people, manages members and viewers, and can change or delete any task |
+| Member | Creates tasks, and changes the ones they created or are assigned |
+| Viewer | Sees every task. Changes nothing. Good for clients |
+
+A team always keeps at least one owner. To leave a team you own, make someone else an owner first.
+
+You can belong to several teams. Switch between them with the team name next to the logo, or create
+another one from the Team page.
+
+### 4. The board
+
+The board shows the tasks of the team you're in, with one column per workflow state: **TODO**, **IN_PROGRESS**, **IN_REVIEW**, **DONE** and
 **CANCELLED**. Use the filters at the top to switch between **All tasks**, **Assigned to me** and
 **Created by me**.
 
-### 4. Create a task
+### 5. Create a task
 
 Click **+ New task** and fill in:
 
@@ -47,11 +75,11 @@ Click **+ New task** and fill in:
 | Description | Optional |
 | Priority | Low, Medium (default), High or Urgent |
 | Due date | Optional |
-| Assignee | Anyone in the system, or Unassigned |
+| Assignee | A member of the team who can edit tasks, or Unassigned |
 
 Click **Create task**. It appears in **TODO**, the workflow's starting state.
 
-### 5. Open, edit and move a task
+### 6. Open, edit and move a task
 
 Click a task card to open its details panel.
 
@@ -74,29 +102,31 @@ Click a task card to open its details panel.
 If someone else changed the task while you had it open, the API answers `409 Conflict`. The app then
 reloads the task and asks you to try again, so neither change is silently lost.
 
-### 6. Who can do what
+### 7. Who can do what
 
-The interface hides buttons you're not allowed to use, and the API enforces the same rules:
+The interface hides buttons you're not allowed to use, and the API enforces the same rules. Inside a
+team, owners, admins and members can create tasks. For an existing task:
 
-Anyone except an Observer can create tasks. For an existing task, it depends on your relationship to it:
-
-| Action on a task | Its creator | Its assignee | Team lead (same team) | Admin | Observer |
+| Action on a task | Its creator (member) | Its assignee (member) | Other member | Team owner or admin | Viewer |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | View | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Edit or move | ✓ | ✓ | ✓ | ✓ | |
+| Edit or move | ✓ | ✓ | | ✓ | |
 | Delete | ✓ | | | ✓ | |
 
-Roles: **Member** is the default for new accounts. **Team lead** manages a team's tasks. **Admin**
-can do everything, including managing users and roles. **Observer** is read only, which is useful
-for a manager, teacher or client who only needs to watch progress.
+People outside the team can't see its tasks at all.
 
-### 7. Notifications and profile
+There are also account-wide roles. **Member** is the default. **Team lead** can also edit tasks of
+people on their account team. **Observer** is read only everywhere. **Admin** is the platform
+administrator and acts as an owner in every team.
+
+### 8. Notifications and profile
 
 - **Notifications** (`/notifications/`) lists in-app notifications with an unread count. Mark one,
   or all, as read.
-- **Profile** (`/profile/`) shows your name, email, team and roles.
+- **Profile** (`/profile/`) shows your name, email, your teams with your role in each, and your
+  account role.
 
-### 8. Log out
+### 9. Log out
 
 **Log out** ends both the app session and the Auth0 session.
 
@@ -177,7 +207,9 @@ echo "$TASK"
 TASK_ID=$(echo "$TASK" | python -c "import sys,json;print(json.load(sys.stdin)['id'])")
 ```
 
-The new task starts in the workflow's initial state (TODO), with `version: 1`.
+The new task starts in the workflow's initial state (TODO), with `version: 1`. It goes into your
+first team, or a new personal team if you have none. To pick one, send `"workspaceId"`; tokens for
+machine-to-machine clients must always send it.
 
 Optional fields include `description`, `assigneeId`, `dueDate` (ISO 8601), `tags`, `customFields`
 (any JSON object), `parentTaskId` (for subtasks) and `estimatedHours`.
@@ -190,8 +222,34 @@ curl -s "$API/api/v1/tasks?priority=HIGH" -H "Authorization: Bearer $TOKEN"
 curl -s "$API/api/v1/tasks?assigneeId=USER_ID&isCompleted=false" -H "Authorization: Bearer $TOKEN"
 ```
 
-The response has `tasks`, `total`, `page` and `pageSize`. The maximum `pageSize` is 100. Other filters
-are `creatorId`, `workflowId`, `currentStateId` and `parentTaskId`.
+The response has `tasks`, `total`, `page` and `pageSize`. The maximum `pageSize` is 100. You only see
+tasks from teams you belong to; add `workspaceId=...` for one team. Other filters are `creatorId`,
+`workflowId`, `currentStateId` and `parentTaskId`.
+
+### Teams and invites
+
+```bash
+# Create a team (you become its owner)
+TEAM_ID=$(curl -s -X POST $API/api/v1/workspaces -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"name":"Design studio"}' \
+  | python -c "import sys,json;print(json.load(sys.stdin)['id'])")
+
+# Invite someone; the response includes "token" once
+curl -s -X POST $API/api/v1/workspaces/$TEAM_ID/invites -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"email":"sam@example.com","role":"MEMBER"}'
+
+# As the invitee: accept the link's token
+curl -s -X POST $API/api/v1/invites/accept -H "Authorization: Bearer $THEIR_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"token":"TOKEN_FROM_THE_LINK"}'
+
+# Members, and changing a role
+curl -s $API/api/v1/workspaces/$TEAM_ID/members -H "Authorization: Bearer $TOKEN"
+curl -s -X PATCH $API/api/v1/workspaces/$TEAM_ID/members/USER_ID -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"role":"ADMIN"}'
+```
+
+A role change that would leave the team without an owner returns `409`. Someone outside the team
+gets `404` for the team and its tasks.
 
 ### Update a task, with its version
 
@@ -313,3 +371,5 @@ Things the code doesn't do yet, so you're not surprised:
 - **Some Auth0 sign-up errors come back as `502`.** For example, a password Auth0 considers too common
   returns `502` instead of a clearer `400`.
 - **Comments and attachments** exist in the data model but have no API routes yet.
+- **Invites aren't emailed.** The app gives the owner or admin a link to send themselves. If the
+  invitee already has an account, the invite also appears in their app.

@@ -70,7 +70,7 @@ export class TaskController {
     @Body() createTaskDto: CreateTaskDto,
     @CurrentUser() user: any,
   ): Promise<TaskResponseDto> {
-    const task = await this.taskService.create(createTaskDto, user.id);
+    const task = await this.taskService.create(createTaskDto, user);
 
     const response = plainToInstance(TaskResponseDto, task, {
       excludeExtraneousValues: true,
@@ -89,6 +89,7 @@ export class TaskController {
   @Get()
   @Permissions('task:read')
   @ApiOperation({ summary: 'Get all tasks with optional filters' })
+  @ApiQuery({ name: 'workspaceId', required: false, description: 'Only tasks in this workspace (default: all of yours)' })
   @ApiQuery({ name: 'assigneeId', required: false, description: 'Filter by assignee ID' })
   @ApiQuery({ name: 'creatorId', required: false, description: 'Filter by creator ID' })
   @ApiQuery({ name: 'workflowId', required: false, description: 'Filter by workflow ID' })
@@ -104,6 +105,8 @@ export class TaskController {
     type: TaskListResponseDto,
   })
   async findAll(
+    @CurrentUser() user: any,
+    @Query('workspaceId', optionalUuid) workspaceId?: string,
     @Query('assigneeId', optionalUuid) assigneeId?: string,
     @Query('creatorId', optionalUuid) creatorId?: string,
     @Query('workflowId', optionalUuid) workflowId?: string,
@@ -124,6 +127,7 @@ export class TaskController {
       await optionalUuid.transform(parentTaskId, { type: 'query', data: 'parentTaskId' });
     }
     const filters = {
+      workspaceId,
       assigneeId,
       creatorId,
       workflowId,
@@ -133,7 +137,7 @@ export class TaskController {
       parentTaskId,
     };
 
-    const { tasks, total } = await this.taskService.findAll(filters, page, pageSize);
+    const { tasks, total } = await this.taskService.findAll(filters, page, pageSize, user);
 
     const taskDtos = tasks.map((task) => {
       const dto = plainToInstance(TaskResponseDto, task, {
@@ -166,8 +170,8 @@ export class TaskController {
     type: TaskResponseDto,
   })
   @ApiResponse({ status: 404, description: 'Task not found' })
-  async findOne(@Param('id', ParseUUIDPipe) id: string): Promise<TaskResponseDto> {
-    const task = await this.taskService.findOne(id, [
+  async findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: any): Promise<TaskResponseDto> {
+    const task = await this.taskService.findOneForActor(id, user, [
       'workflow',
       'currentState',
       'template',

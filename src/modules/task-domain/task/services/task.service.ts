@@ -9,9 +9,11 @@ import {
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AuthorizationService } from '../../../user-domain/authorization/authorization.service';
 import { UserService } from '../../../user-domain/user/user.service';
+import { WorkspaceService } from '../../../user-domain/workspace/workspace.service';
+import { WorkspaceRole, roleAtLeast } from '../../../user-domain/workspace/workspace-role.enum';
 import { TaskActor, TaskEvent, TaskEventName } from '../task-events';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, FindOptionsWhere, Not, IsNull } from 'typeorm';
+import { Repository, FindOptionsWhere, Not, IsNull, In } from 'typeorm';
 import { Task } from '../task.entity';
 import { Workflow } from '../../workflow/workflow.entity';
 import { WorkflowState } from '../../workflow/workflow-state.entity';
@@ -58,6 +60,7 @@ export class TaskService {
     private readonly taskHistoryRepository: Repository<TaskHistory>,
     private readonly authorizationService: AuthorizationService,
     private readonly userService: UserService,
+    private readonly workspaceService: WorkspaceService,
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
@@ -65,20 +68,28 @@ export class TaskService {
    * Create a new task
    *
    * @param createTaskDto - Task creation data
-   * @param userId - User creating the task
+   * @param actor - User creating the task
    * @returns Created task
    */
-  async create(createTaskDto: CreateTaskDto, userId: string): Promise<Task> {
+  async create(createTaskDto: CreateTaskDto, actor: TaskActor): Promise<Task> {
     this.logger.log(`Creating task: ${createTaskDto.title}`);
+    const userId = actor.id;
 
     // Handle template instantiation
-    if (createTaskDto.templateId) {
+    if (createTaskDto.templateId && !createTaskDto.fromTemplate) {
       return this.createFromTemplate(
         createTaskDto.templateId,
         createTaskDto.templateVariables || {},
-        userId,
+        actor,
         createTaskDto,
       );
+    }
+
+    // Every task belongs to a workspace where the creator may add tasks
+    const workspaceId = createTaskDto.workspaceId ?? (await this.workspaceService.defaultWorkspaceFor(actor));
+    const role = await this.workspaceService.requireRole(workspaceId, actor, WorkspaceRole.VIEWER);
+    if (!roleAtLeast(role, WorkspaceRole.MEMBER)) {
+      throw new ForbiddenException('Viewers cannot create tasks');
     }
 
     // Get default workflow if not specified
@@ -127,7 +138,7 @@ export class TaskService {
       const parentTask = await this.taskRepository.findOne({
         where: { id: createTaskDto.parentTaskId },
       });
-      if (!parentTask) {
+      if (!parentTask || parentTask.workspaceId !== workspaceId) {
         throw new NotFoundException(`Parent task ${createTaskDto.parentTaskId} not found`);
       }
 
@@ -152,11 +163,12 @@ export class TaskService {
     }
 
     if (createTaskDto.assigneeId) {
-      await this.assertAssignable(createTaskDto.assigneeId);
+      await this.assertAssignable(createTaskDto.assigneeId, workspaceId);
     }
 
     // Create task entity
     const task = this.taskRepository.create({
+      workspaceId,
       title: createTaskDto.title,
       description: createTaskDto.description,
       workflowId,
@@ -209,7 +221,7 @@ export class TaskService {
   async createFromTemplate(
     templateId: string,
     variables: Record<string, any>,
-    userId: string,
+    actor: TaskActor,
     overrides?: Partial<CreateTaskDto>,
   ): Promise<Task> {
     this.logger.log(`Creating task from template: ${templateId}`);
@@ -242,13 +254,15 @@ export class TaskService {
       tags: overrides?.tags || taskData.tags,
       estimatedHours: overrides?.estimatedHours ?? (taskData.estimatedHours ?? undefined),
       templateId: templateId,
+      fromTemplate: true,
+      workspaceId: overrides?.workspaceId,
       assigneeId: overrides?.assigneeId,
       dueDate: overrides?.dueDate,
       parentTaskId: overrides?.parentTaskId,
       customFields: overrides?.customFields,
     };
 
-    return this.create(createDto, userId);
+    return this.create(createDto, actor);
   }
 
   /**
@@ -272,6 +286,18 @@ export class TaskService {
   }
 
   /**
+   * Find a task the actor may read. Tasks outside the actor's workspaces are
+   * reported as missing, so their existence does not leak.
+   */
+  async findOneForActor(id: string, actor: TaskActor, relations: string[] = []): Promise<Task> {
+    const task = await this.findOne(id, relations);
+    if (!(await this.workspaceService.effectiveRole(task.workspaceId, actor))) {
+      throw new NotFoundException(`Task ${id} not found`);
+    }
+    return task;
+  }
+
+  /**
    * Find all tasks with filters and pagination
    *
    * @param filters - Query filters
@@ -291,11 +317,27 @@ export class TaskService {
       parentTaskId?: string;
       tags?: string[];
       search?: string;
+      workspaceId?: string;
     },
     page: number = 1,
     pageSize: number = 20,
+    actor?: TaskActor,
   ): Promise<{ tasks: Task[]; total: number }> {
     const where: FindOptionsWhere<Task> = {};
+
+    // Scope to the named workspace, or to every workspace the actor belongs to
+    if (filters.workspaceId) {
+      if (actor) {
+        await this.workspaceService.requireRole(filters.workspaceId, actor, WorkspaceRole.VIEWER);
+      }
+      where.workspaceId = filters.workspaceId;
+    } else if (actor && !(await this.workspaceService.isPlatformAdmin(actor))) {
+      const ids = await this.workspaceService.memberWorkspaceIds(actor.id);
+      if (ids.length === 0) {
+        return { tasks: [], total: 0 };
+      }
+      where.workspaceId = In(ids);
+    }
 
     // Apply filters
     if (filters.assigneeId) where.assigneeId = filters.assigneeId;
@@ -370,7 +412,7 @@ export class TaskService {
 
     if (updateTaskDto.assigneeId !== undefined && updateTaskDto.assigneeId !== task.assigneeId) {
       if (updateTaskDto.assigneeId) {
-        await this.assertAssignable(updateTaskDto.assigneeId);
+        await this.assertAssignable(updateTaskDto.assigneeId, task.workspaceId);
       }
       changes.push({ field: 'assigneeId', oldValue: task.assigneeId, newValue: updateTaskDto.assigneeId });
       task.assigneeId = updateTaskDto.assigneeId;
@@ -562,22 +604,33 @@ export class TaskService {
   }
 
   /**
-   * Task access rule.
+   * Task access rule, inside the task's workspace:
    *
-   * - edit / transition: creator, assignee, a TEAM_LEAD on the creator's or
-   *   assignee's team, or an admin
-   * - delete: creator or an admin
+   * - not a member: the task does not exist (404)
+   * - viewer: read only
+   * - owner / admin of the workspace, or a platform admin: anything
+   * - member, edit / transition: creator, assignee, or a TEAM_LEAD on the
+   *   creator's or assignee's team
+   * - member, delete: creator
    *
+   * @throws NotFoundException when the actor cannot see the task
    * @throws ForbiddenException when the actor may not modify the task
    */
   async assertCanModify(task: Task, actor: TaskActor, action: 'edit' | 'delete'): Promise<void> {
     if (actor.isM2M) {
       return;
     }
-    if (task.creatorId === actor.id) {
+    const role = await this.workspaceService.effectiveRole(task.workspaceId, actor);
+    if (!role) {
+      throw new NotFoundException(`Task ${task.id} not found`);
+    }
+    if (role === WorkspaceRole.VIEWER) {
+      throw new ForbiddenException('Viewers cannot change tasks');
+    }
+    if (roleAtLeast(role, WorkspaceRole.ADMIN)) {
       return;
     }
-    if (await this.authorizationService.isAdmin(actor.id)) {
+    if (task.creatorId === actor.id) {
       return;
     }
 
@@ -601,12 +654,17 @@ export class TaskService {
   }
 
   /**
-   * Reject assignees that do not exist or cannot take tasks.
+   * Reject assignees that do not exist, cannot take tasks, or are not a
+   * member (above viewer) of the task's workspace.
    */
-  private async assertAssignable(assigneeId: string): Promise<void> {
+  private async assertAssignable(assigneeId: string, workspaceId: string): Promise<void> {
     const assignee = await this.userService.getUserById(assigneeId).catch(() => null);
     if (!assignee || !assignee.isActive || assignee.deletedAt) {
       throw new BadRequestException(`Assignee ${assigneeId} does not exist or is not active`);
+    }
+    const role = (await this.workspaceService.membersWithRoles(workspaceId, [assigneeId])).get(assigneeId);
+    if (!role || role === WorkspaceRole.VIEWER) {
+      throw new BadRequestException('The assignee must be a member of this workspace who can edit tasks');
     }
   }
 
@@ -616,6 +674,7 @@ export class TaskService {
   private emit(name: TaskEventName, task: Task, actorId: string, details: Record<string, any> = {}): void {
     const event: TaskEvent = {
       taskId: task.id,
+      workspaceId: task.workspaceId,
       title: task.title,
       creatorId: task.creatorId,
       assigneeId: task.assigneeId ?? null,

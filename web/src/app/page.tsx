@@ -22,17 +22,17 @@ const NAV = [
   { href: '#numbers', label: 'Numbers' },
 ];
 
-const ACCESS_COLUMNS = ['Creator', 'Assignee', 'Team lead', 'Admin', 'Observer'];
+const ACCESS_COLUMNS = ['Creator', 'Assignee', 'Other member', 'Team admin', 'Viewer'];
 const ACCESS: { action: string; cells: boolean[] }[] = [
   { action: 'View', cells: [true, true, true, true, true] },
-  { action: 'Edit or move', cells: [true, true, true, true, false] },
+  { action: 'Edit or move', cells: [true, true, false, true, false] },
   { action: 'Delete', cells: [true, false, false, true, false] },
 ];
 
 const PIPELINE = [
   { name: 'AuthGuard', detail: 'Verifies the Auth0 RS256 token against the tenant’s public keys, or looks up a hashed API key.', fails: '401' },
   { name: 'PermissionsGuard', detail: 'Checks the route’s permission, such as task:update, against the user’s roles.', fails: '403' },
-  { name: 'Service rules', detail: 'Row-level checks: is this user the creator, the assignee, their team lead or an admin?', fails: '403' },
+  { name: 'Service rules', detail: 'Row-level checks: is this user in the task’s team, and are they its creator, its assignee or a team admin?', fails: '404 / 403' },
   { name: 'Version check', detail: 'Compares the version sent with the stored one before anything is written.', fails: '409' },
   { name: 'PostgreSQL', detail: 'Parameterised TypeORM queries. Each change also writes an entry to the task’s history.', fails: '—' },
 ];
@@ -53,9 +53,9 @@ const STACK: { group: string; items: string[] }[] = [
 ];
 
 const STATS = [
-  { value: 218, label: 'unit tests' },
-  { value: 132, label: 'end-to-end tests against real Postgres and Redis' },
-  { value: 44, label: 'web client tests' },
+  { value: 225, label: 'unit tests' },
+  { value: 153, label: 'end-to-end tests against real Postgres and Redis' },
+  { value: 62, label: 'web client tests' },
   { value: 8, label: 'checks on every pull request' },
 ];
 
@@ -106,7 +106,7 @@ export default function LandingPage() {
             </h1>
             <p className="mt-6 max-w-2xl animate-rise text-lg leading-relaxed text-slate-600 [animation-delay:160ms]">
               Workflows enforced as state machines, access checked on every request, and optimistic locking so two people never overwrite each other.
-              Running live on Render, Neon and Auth0, with 394 automated tests behind it.
+              Running live on Render, Neon and Auth0, with 440 automated tests behind it.
             </p>
             <div className="mt-8 flex animate-rise flex-wrap items-center gap-3 [animation-delay:240ms]">
               {isAuthenticated ? (
@@ -258,11 +258,14 @@ export default function LandingPage() {
             </Reveal>
             <Reveal delay={120} className="space-y-3 text-sm leading-relaxed text-slate-700">
               <p>
-                Four roles: <strong className="font-semibold">Admin</strong>, <strong className="font-semibold">Team lead</strong>,{' '}
-                <strong className="font-semibold">Member</strong> (the default) and <strong className="font-semibold">Observer</strong>. Anyone but an
-                Observer can create tasks.
+                Every task lives in a team. Anyone can start one and becomes its <strong className="font-semibold">Owner</strong>, then invites
+                people as <strong className="font-semibold">Admin</strong>, <strong className="font-semibold">Member</strong> or{' '}
+                <strong className="font-semibold">Viewer</strong> with a one-time link tied to their email.
               </p>
-              <p>Other people&apos;s webhooks and API keys return 404 rather than 403, so their existence isn&apos;t revealed.</p>
+              <p>
+                People outside a team get 404 for its tasks, as with other people&apos;s webhooks and API keys, so their existence isn&apos;t
+                revealed. A team always keeps at least one owner.
+              </p>
               <p>The board hides controls you can&apos;t use, but the API is what enforces the rules.</p>
             </Reveal>
           </div>

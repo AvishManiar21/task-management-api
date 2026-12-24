@@ -10,6 +10,12 @@ import type {
   UpdateTaskInput,
   User,
   Workflow,
+  Workspace,
+  WorkspaceMember,
+  WorkspaceInvite,
+  WorkspaceRole,
+  CreatedInvite,
+  InvitePreview,
 } from './types';
 
 export type ApiErrorKind =
@@ -153,6 +159,25 @@ export function createApiClient({ baseUrl = config.apiUrl, getToken, fetchImpl }
     deleteTask: (id: string) => request<void>('DELETE', `/tasks/${id}`),
 
     listWorkflows: () => request<Workflow[]>('GET', '/workflows'),
+
+    listWorkspaces: () => request<Workspace[]>('GET', '/workspaces'),
+    createWorkspace: (name: string) => request<Workspace>('POST', '/workspaces', { body: { name } }),
+    renameWorkspace: (id: string, name: string) => request<Workspace>('PATCH', `/workspaces/${id}`, { body: { name } }),
+    deleteWorkspace: (id: string) => request<void>('DELETE', `/workspaces/${id}`),
+    listMembers: (id: string) => request<WorkspaceMember[]>('GET', `/workspaces/${id}/members`),
+    changeMemberRole: (id: string, userId: string, role: WorkspaceRole) =>
+      request<unknown>('PATCH', `/workspaces/${id}/members/${userId}`, { body: { role } }),
+    removeMember: (id: string, userId: string) => request<void>('DELETE', `/workspaces/${id}/members/${userId}`),
+    listWorkspaceInvites: (id: string) => request<WorkspaceInvite[]>('GET', `/workspaces/${id}/invites`),
+    createInvite: (id: string, email: string, role: WorkspaceRole) =>
+      request<CreatedInvite>('POST', `/workspaces/${id}/invites`, { body: { email, role } }),
+    revokeInvite: (id: string, inviteId: string) => request<void>('DELETE', `/workspaces/${id}/invites/${inviteId}`),
+
+    myInvites: () => request<WorkspaceInvite[]>('GET', '/invites'),
+    previewInvite: (token: string) => request<InvitePreview>('POST', '/invites/preview', { body: { token } }),
+    acceptInvite: (token: string) => request<Workspace>('POST', '/invites/accept', { body: { token } }),
+    acceptInviteById: (inviteId: string) => request<Workspace>('POST', `/invites/${inviteId}/accept`),
+    declineInvite: (inviteId: string) => request<void>('POST', `/invites/${inviteId}/decline`),
 
     listNotifications: () => request<NotificationList>('GET', '/notifications', { query: { limit: 50 } }),
     unreadCount: () => request<{ count: number }>('GET', '/notifications/unread/count'),

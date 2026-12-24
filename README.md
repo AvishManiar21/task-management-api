@@ -36,12 +36,25 @@ handled by Auth0.
 - Optimistic locking: each update sends the task's `version`, so two people can't silently overwrite
   each other. A stale version returns `409 Conflict`.
 
+**Teams (workspaces)**
+- Anyone signed in can create a team and becomes its **Owner**. Each team has its own board,
+  members and roles, and nobody outside it can see its tasks (they get `404`, so a team's
+  existence doesn't leak).
+- Team roles: **Owner**, **Admin**, **Member** and **Viewer** (read only, for clients and stakeholders).
+- Invite by link: an owner or admin invites an email address with a role and gets a one-time link.
+  The link works only for that address, expires after 7 days, and only a hash of it is stored.
+  Invites also show up in the invitee's inbox in the app.
+- Safeguards: only owners manage admins and owners, a team always keeps at least one owner, and
+  removing someone unassigns their open tasks in that team.
+- Webhooks only receive events from teams their owner belongs to.
+
 **Users and access control**
 - Sign-up through the API creates both the user record and the Auth0 login.
-- Four roles: **Admin**, **Team lead**, **Member** and **Observer** (read only). New users get Member.
-- Task rule: the creator, the assignee, a team lead on their team, and admins can edit or move a
-  task. Only the creator and admins can delete it. Observers can only read.
-- Teams, role assignment and per-user activity history.
+- Account roles: **Admin** (platform administrator, acts as an owner in every team), **Team lead**,
+  **Member** and **Observer** (read only everywhere). New users get Member.
+- Task rule inside a team: owners and admins can change anything. Members can edit or move tasks
+  they created or are assigned (and a team lead can for people on their team), and delete the ones
+  they created. Viewers and Observers can only read.
 
 **Integrations**
 - Webhooks with HMAC-signed payloads and automatic retries. Targets must be HTTPS public
@@ -128,7 +141,9 @@ checks. The full, interactive reference is in [Swagger](https://task-management-
 | Area | Routes |
 | --- | --- |
 | Users | `POST /users/register` (public), `GET /users/me`, `GET /users`, `GET/PUT/DELETE /users/:id`, `GET /users/:id/activity` |
-| Roles and teams | `GET/POST /users/:id/roles`, `DELETE /users/:id/roles/:roleId`, `GET/POST /users/teams`, `POST /users/:id/team` |
+| Teams (workspaces) | `GET/POST /workspaces`, `GET/PATCH/DELETE /workspaces/:id`, `GET /workspaces/:id/members`, `PATCH/DELETE /workspaces/:id/members/:userId`, `GET/POST /workspaces/:id/invites`, `DELETE /workspaces/:id/invites/:inviteId` |
+| Invites | `GET /invites`, `POST /invites/preview`, `POST /invites/accept`, `POST /invites/:id/accept`, `POST /invites/:id/decline` |
+| Account roles | `GET/POST /users/:id/roles`, `DELETE /users/:id/roles/:roleId`, `GET/POST /users/teams`, `POST /users/:id/team` |
 | Tasks | `GET/POST /tasks`, `GET/PUT/DELETE /tasks/:id`, `PATCH /tasks/:id/transition` |
 | Workflows | `GET/POST /workflows`, `GET /workflows/default`, `GET/DELETE /workflows/:id`, `GET /workflows/:workflowId/states/:stateId/transitions` |
 | Notifications | `GET/POST /notifications`, `GET /notifications/unread/count`, `PUT /notifications/:id/read`, `PUT /notifications/read-all`, `GET/PUT /preferences` |
@@ -139,11 +154,11 @@ checks. The full, interactive reference is in [Swagger](https://task-management-
 ## Testing
 
 ```bash
-npm test             # unit tests (218)
+npm test             # unit tests (225)
 npm run test:cov     # with coverage
-npm run test:e2e     # end-to-end against real Postgres and Redis (132 tests)
+npm run test:e2e     # end-to-end against real Postgres and Redis (153 tests)
 npm run test:load    # load test (see below)
-cd web && npm test   # web client tests (44)
+cd web && npm test   # web client tests (62)
 ```
 
 The e2e suite boots the whole application. It signs its own RS256 tokens with a local key and mocks

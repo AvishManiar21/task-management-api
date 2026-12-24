@@ -14,6 +14,7 @@ export enum TaskEventName {
 
 export interface TaskEvent {
   taskId: string;
+  workspaceId: string;
   title: string;
   creatorId: string;
   assigneeId: string | null;

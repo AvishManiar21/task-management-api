@@ -86,7 +86,7 @@ export function TaskForm({ idPrefix, initial, users, submitLabel, disabled, onSu
             {(aria) => <Input {...aria} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />}
           </Field>
         </div>
-        <Field id={`${idPrefix}-assignee`} label="Assignee" hint={users.length <= 1 ? 'Only people visible to your account are listed.' : undefined}>
+        <Field id={`${idPrefix}-assignee`} label="Assignee" hint={users.length <= 1 ? 'Only team members who can edit tasks are listed. Invite people from the Team page.' : undefined}>
           {(aria) => (
             <Select {...aria} value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)}>
               <option value="">Unassigned</option>

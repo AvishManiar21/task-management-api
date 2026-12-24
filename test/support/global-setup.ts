@@ -3,7 +3,7 @@ import Redis from 'ioredis';
 import { DataSource } from 'typeorm';
 import { join } from 'path';
 import { applyE2eEnv } from './env';
-import { ROLE, TEAM, USERS, SeedUser } from './fixtures';
+import { ROLE, TEAM, USERS, WORKSPACE_ID, SeedUser } from './fixtures';
 
 /**
  * Recreates the e2e database, runs the real migrations, seeds the test users
@@ -84,5 +84,16 @@ async function seed(ds: DataSource): Promise<void> {
         USERS.admin.id,
       ]);
     }
+  }
+  // One shared workspace, so the task access rules run as they did before workspaces
+  await ds.query(`INSERT INTO workspaces (id, name, created_by) VALUES ($1, 'E2E', $2)`, [WORKSPACE_ID, USERS.admin.id]);
+  for (const user of Object.values(USERS) as SeedUser[]) {
+    const role = user.id === USERS.admin.id ? 'OWNER' : 'MEMBER';
+    await ds.query(`INSERT INTO workspace_members (workspace_id, user_id, role, added_by) VALUES ($1, $2, $3, $4)`, [
+      WORKSPACE_ID,
+      user.id,
+      role,
+      USERS.admin.id,
+    ]);
   }
 }

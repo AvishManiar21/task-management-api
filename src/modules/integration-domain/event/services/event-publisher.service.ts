@@ -6,6 +6,7 @@ import { IntegrationEvent } from '../integration-event.entity';
 import { WebhookService } from '../../webhook/services/webhook.service';
 import { EventType } from '../../enums/event-type.enum';
 import { AuthorizationService } from '@modules/user-domain/authorization/authorization.service';
+import { WorkspaceService } from '@modules/user-domain/workspace/workspace.service';
 
 /**
  * EventPublisherService
@@ -66,6 +67,7 @@ export class EventPublisherService {
     private readonly eventRepo: Repository<IntegrationEvent>,
     private readonly webhookService: WebhookService,
     private readonly authorizationService: AuthorizationService,
+    private readonly workspaceService: WorkspaceService,
   ) {
     this.logger.setContext('EventPublisherService');
   }
@@ -179,6 +181,11 @@ export class EventPublisherService {
     for (const subscription of subscriptions) {
       try {
         if (!(await this.authorizationService.hasPermission(subscription.createdBy, readPermission))) {
+          continue;
+        }
+        // Events from a workspace only reach subscribers who can see that workspace
+        const workspaceId = event.payload?.workspaceId;
+        if (workspaceId && !(await this.workspaceService.effectiveRole(workspaceId, { id: subscription.createdBy }))) {
           continue;
         }
 

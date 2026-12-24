@@ -53,6 +53,17 @@ export class CreateTaskDto {
   workflowId?: string;
 
   @ApiProperty({
+    description: 'Workspace for the task. Defaults to your first workspace, or a new personal one.',
+    required: false,
+  })
+  @IsOptional()
+  @IsUUID()
+  workspaceId?: string;
+
+  /** Internal: set when the template has already been applied. Clients cannot send it (no validator). */
+  fromTemplate?: boolean;
+
+  @ApiProperty({
     description: 'Initial workflow state ID',
     example: '550e8400-e29b-41d4-a716-446655440001',
     required: false,
