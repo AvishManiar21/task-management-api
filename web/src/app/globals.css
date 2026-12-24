@@ -1,12 +1,62 @@
 @import 'tailwindcss';
 
+/*
+ * Palette: warm paper and ink with a single vermilion accent.
+ * The slate scale is remapped to warm greys and brand to the accent, so every
+ * component picks up the palette without per-class changes.
+ */
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, 'SFMono-Regular', Menlo, monospace;
+}
+
 @theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --color-brand-50: #eef2ff;
-  --color-brand-100: #e0e7ff;
-  --color-brand-500: #6366f1;
-  --color-brand-600: #4f46e5;
-  --color-brand-700: #4338ca;
+  --color-paper: #f6f4ef;
+  --color-ink: #16150f;
+  --color-rule: #ddd8cc;
+
+  --color-slate-50: #faf8f4;
+  --color-slate-100: #f0ede6;
+  --color-slate-200: #e3dfd5;
+  --color-slate-300: #cdc7b9;
+  --color-slate-400: #a39d8e;
+  --color-slate-500: #6b6659;
+  --color-slate-600: #57534a;
+  --color-slate-700: #3f3c35;
+  --color-slate-800: #2a2823;
+  --color-slate-900: #16150f;
+  --color-slate-950: #0d0c09;
+
+  --color-brand-50: #fcf0ea;
+  --color-brand-100: #f8ddd0;
+  --color-brand-200: #f0bba3;
+  --color-brand-500: #d4531f;
+  --color-brand-600: #b93a12;
+  --color-brand-700: #922f0d;
+
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+
+  --animate-rise: rise 0.5s var(--ease-out-quart) both;
+  --animate-fade: fade 0.3s ease-out both;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
 }
 
 html {
@@ -14,12 +64,89 @@ html {
 }
 
 body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+  @apply bg-paper text-ink antialiased;
 }
 
+::selection {
+  background: var(--color-brand-100);
+  color: var(--color-ink);
+}
+
+/* Numbers line up in tables, counters and logs. */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Faint grid used behind the hero and diagrams. */
+.bg-grid {
+  background-image:
+    linear-gradient(to right, rgb(22 21 15 / 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(22 21 15 / 0.05) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Loading placeholder. */
+.skeleton {
+  background: linear-gradient(90deg, var(--color-slate-100) 25%, var(--color-slate-50) 50%, var(--color-slate-100) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* Scroll reveal: elements start slightly lowered and transparent until seen. */
+[data-reveal] {
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 0.6s var(--ease-out-quart),
+    transform 0.6s var(--ease-out-quart);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+[data-reveal='shown'] {
+  opacity: 1;
+  transform: none;
+}
+
+/* Dialogs: fade the backdrop, slide drawers in from the right, lift dialogs. */
 dialog::backdrop {
-  background: rgb(15 23 42 / 0.45);
-  backdrop-filter: blur(2px);
+  background: rgb(22 21 15 / 0.4);
+}
+dialog[open]::backdrop {
+  animation: fade 0.25s ease-out;
+}
+dialog[open][data-variant='dialog'] {
+  animation: dialog-in 0.28s var(--ease-out-quart);
+}
+dialog[open][data-variant='drawer'] {
+  animation: drawer-in 0.35s var(--ease-out-quart);
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+/* Cards that change column glide to their new place (View Transitions API). */
+::view-transition-group(*) {
+  animation-duration: 0.45s;
+  animation-timing-function: var(--ease-out-quart);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
 }
 
 :focus-visible {
@@ -32,6 +159,17 @@ dialog::backdrop {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  [data-reveal] {
+    opacity: 1;
+    transform: none;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }

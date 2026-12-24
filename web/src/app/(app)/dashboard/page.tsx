@@ -7,10 +7,11 @@ import { TaskCard } from '@/components/TaskCard';
 import { TaskDrawer } from '@/components/TaskDrawer';
 import { TaskForm, type TaskFormValues } from '@/components/TaskForm';
 import { Alert } from '@/components/ui/Alert';
-import { Button, Spinner } from '@/components/ui/Button';
+import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { ApiError } from '@/lib/api';
 import { buildColumns } from '@/lib/board';
+import { withViewTransition } from '@/lib/motion';
 import { canCreateTask } from '@/lib/permissions';
 import type { Task, Workflow } from '@/lib/types';
 
@@ -52,6 +53,14 @@ export default function DashboardPage() {
     void load();
   }, [load]);
 
+  // Cards rise in one after another on first load only; later moves glide instead.
+  const [intro, setIntro] = useState(true);
+  useEffect(() => {
+    if (status !== 'ready') return;
+    const id = setTimeout(() => setIntro(false), 900);
+    return () => clearTimeout(id);
+  }, [status]);
+
   const visible = useMemo(() => {
     if (filter === 'mine') return tasks.filter((task) => task.assigneeId === me.id);
     if (filter === 'created') return tasks.filter((task) => task.creatorId === me.id);
@@ -63,7 +72,10 @@ export default function DashboardPage() {
   const defaultWorkflow = workflows.find((w) => w.isDefault);
   const mayCreate = canCreateTask(viewer);
 
-  const upsert = (task: Task) => setTasks((current) => (current.some((t) => t.id === task.id) ? current.map((t) => (t.id === task.id ? task : t)) : [task, ...current]));
+  const upsert = (task: Task) =>
+    withViewTransition(() =>
+      setTasks((current) => (current.some((t) => t.id === task.id) ? current.map((t) => (t.id === task.id ? task : t)) : [task, ...current])),
+    );
 
   const reload = async (id: string) => {
     const fresh = await api.getTask(id);
@@ -93,20 +105,20 @@ export default function DashboardPage() {
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Board</h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <h1 className="text-3xl font-semibold tracking-[-0.025em]">Board</h1>
+          <p className="tabular mt-1 font-mono text-xs text-slate-500">
             {status === 'ready' ? `${visible.length} ${visible.length === 1 ? 'task' : 'tasks'}` : 'Your tasks, grouped by workflow state.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <div role="group" aria-label="Filter tasks" className="inline-flex rounded-lg bg-white p-1 shadow-sm ring-1 ring-slate-200">
+          <div role="group" aria-label="Filter tasks" className="inline-flex rounded-md border border-slate-300 bg-white p-0.5">
             {FILTERS.map((option) => (
               <button
                 key={option.id}
                 type="button"
                 aria-pressed={filter === option.id}
                 onClick={() => setFilter(option.id)}
-                className={`rounded-md px-3 py-1.5 text-sm font-medium ${filter === option.id ? 'bg-brand-600 text-white' : 'text-slate-600 hover:text-slate-900'}`}
+                className={`rounded px-3 py-1.5 text-sm font-medium transition-colors duration-150 ${filter === option.id ? 'bg-ink text-paper' : 'text-slate-600 hover:text-ink'}`}
               >
                 {option.label}
               </button>
@@ -145,8 +157,16 @@ export default function DashboardPage() {
 
       <div className="mt-6">
         {status === 'loading' && (
-          <div className="flex justify-center py-24">
-            <Spinner className="h-8 w-8 text-brand-600" label="Loading tasks" />
+          <div className="flex gap-4 overflow-hidden" role="status">
+            <span className="sr-only">Loading tasks</span>
+            {[3, 2, 2, 1].map((count, column) => (
+              <div key={column} className="w-72 shrink-0 space-y-2.5" aria-hidden="true">
+                <div className="skeleton h-4 w-24 rounded" />
+                {Array.from({ length: count }, (_, i) => (
+                  <div key={i} className="skeleton h-20 rounded-md" style={{ animationDelay: `${(column + i) * 120}ms` }} />
+                ))}
+              </div>
+            ))}
           </div>
         )}
 
@@ -182,21 +202,20 @@ export default function DashboardPage() {
               <section
                 key={state.id}
                 aria-labelledby={`col-${state.id}`}
-                className="flex w-[85vw] max-w-xs shrink-0 snap-start flex-col rounded-2xl bg-slate-100/80 p-3 ring-1 ring-slate-200 sm:w-72"
+                className="flex w-[85vw] max-w-xs shrink-0 snap-start flex-col sm:w-72"
               >
-                <header className="mb-3 flex items-center justify-between px-1">
-                  <h2 id={`col-${state.id}`} className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: state.color || '#94a3b8' }} aria-hidden="true" />
-                    {state.name}
+                <header className="mb-3 flex items-center justify-between border-b-2 pb-2" style={{ borderColor: state.color || 'var(--color-slate-300)' }}>
+                  <h2 id={`col-${state.id}`} className="font-mono text-[11px] font-medium uppercase tracking-wider text-slate-800">
+                    {state.name.replace(/_/g, ' ')}
                   </h2>
-                  <span className="rounded-full bg-white px-2 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-slate-200">{columnTasks.length}</span>
+                  <span className="tabular font-mono text-[11px] text-slate-500">{columnTasks.length}</span>
                 </header>
                 {columnTasks.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-slate-300 px-3 py-6 text-center text-xs text-slate-500">No tasks here</p>
+                  <p className="rounded-md border border-dashed border-slate-300 px-3 py-6 text-center text-xs text-slate-500">No tasks here</p>
                 ) : (
-                  <ul className="space-y-2.5">
-                    {columnTasks.map((task) => (
-                      <li key={task.id}>
+                  <ul className="space-y-2">
+                    {columnTasks.map((task, index) => (
+                      <li key={task.id} className={intro ? 'animate-rise' : undefined} style={intro ? { animationDelay: `${Math.min(index, 8) * 40}ms` } : undefined}>
                         <TaskCard task={task} assignee={userById(task.assigneeId)} onOpen={() => setOpenId(task.id)} />
                       </li>
                     ))}
@@ -208,8 +227,8 @@ export default function DashboardPage() {
         )}
 
         {status === 'ready' && tasks.length === 0 && (
-          <div className="mt-6 rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
-            <h2 className="font-semibold">No tasks yet</h2>
+          <div className="mt-6 animate-rise rounded-lg border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
+            <h2 className="font-semibold tracking-tight">No tasks yet</h2>
             <p className="mt-1 text-sm text-slate-600">{mayCreate ? 'Create your first task to get started.' : 'Tasks shared with you will appear here.'}</p>
             {mayCreate && (
               <Button className="mt-4" onClick={() => setCreating(true)}>
@@ -241,7 +260,7 @@ export default function DashboardPage() {
             userById={userById}
             onChanged={upsert}
             onDeleted={(id) => {
-              setTasks((current) => current.filter((t) => t.id !== id));
+              withViewTransition(() => setTasks((current) => current.filter((t) => t.id !== id)));
               setOpenId(null);
               setNotice('Task deleted.');
             }}
