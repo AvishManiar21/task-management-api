@@ -302,10 +302,10 @@ http://localhost:3001/api/docs
 
 ## ☁️ Deploying to Render
 
-`render.yaml` is a Render Blueprint that creates the API web service, the web frontend (a static site built from `web/`), a PostgreSQL database and a Key Value (Redis) instance.
+`render.yaml` is a Render Blueprint that creates the API web service, the web frontend (a static site built from `web/`) and a Key Value (Redis) instance. PostgreSQL runs on [Neon](https://neon.com)'s free plan, because Render's free databases expire after 30 days.
 
 1. In the Render dashboard choose **New > Blueprint** and pick this repository.
-2. Fill in the values Render asks for: `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET` and `CORS_ORIGINS`. The dev login bypass is refused in production, so a real Auth0 tenant is required.
+2. Fill in the values Render asks for: `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`, `CORS_ORIGINS`, and `DATABASE_HOST`, `DATABASE_USERNAME`, `DATABASE_PASSWORD` and `DATABASE_NAME` from a Neon project's direct (non-pooled) connection string. The dev login bypass is refused in production, so a real Auth0 tenant is required.
 3. Deploy. Migrations (including the RBAC seed data) run before the server starts.
 
 The Blueprint uses free plans: the web service sleeps when idle and the free database expires after 30 days. On a paid plan, move `npm run migration:run` from `startCommand` to `preDeployCommand`.
