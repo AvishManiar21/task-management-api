@@ -31,7 +31,7 @@ handled by Auth0.
 **Tasks and workflows**
 - Create, edit, move and delete tasks with priority, assignee, due date, tags, custom fields and subtasks.
 - Workflows are state machines. The default one is TODO → IN_PROGRESS → IN_REVIEW → DONE, with CANCELLED.
-  Moves the workflow doesn't define are rejected.
+  Moves the workflow doesn't define are rejected, and some, such as cancelling, require a comment.
 - Every change is recorded in a task history.
 - Optimistic locking: each update sends the task's `version`, so two people can't silently overwrite
   each other. A stale version returns `409 Conflict`.

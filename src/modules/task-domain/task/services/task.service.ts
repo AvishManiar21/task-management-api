@@ -485,6 +485,14 @@ export class TaskService {
       );
     }
 
+    // Some transitions (e.g. cancelling or reopening) must say why
+    const workflowTransition = task.workflow.transitions.find(
+      (t) => t.fromStateId === task.currentStateId && t.toStateId === transitionDto.toStateId,
+    );
+    if (workflowTransition?.requiresComment && !transitionDto.comment?.trim()) {
+      throw new BadRequestException('This transition requires a comment');
+    }
+
     // Store old state for audit
     const oldStateId = task.currentStateId;
 
