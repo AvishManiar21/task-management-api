@@ -441,6 +441,31 @@ Defaults match `docker-compose.yml` (Postgres on 5434); override with the usual
 npm run test:pbt
 ```
 
+### Load Tests
+
+```bash
+LOAD_BASE_URL=http://localhost:3001 LOAD_TOKEN=<bearer token> npm run test:load
+```
+
+`test/load/load-test.mjs` uses [autocannon](https://github.com/mcollina/autocannon) to run four
+scenarios: `GET /health`, list tasks, get one task and create a task. Tasks it creates are deleted
+afterwards. The API allows 100 requests per minute per IP and route, so start the target with a
+higher `RATE_LIMIT_PER_ROUTE` for a throughput run. `LOAD_CONNECTIONS`, `LOAD_DURATION`, `LOAD_RATE`
+and `LOAD_SCENARIOS` tune the run.
+
+Results from 2026-12-24: production build on a Windows laptop with Postgres and Redis in Docker,
+Auth0 M2M token (real JWT verification), 25 connections, 20 s per scenario:
+
+| Scenario | req/s | p50 | p90 | p99 | Errors |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `GET /health` | 574 | 29 ms | 100 ms | 215 ms | 0 |
+| `GET /api/v1/tasks` | 114 | 207 ms | 260 ms | 397 ms | 0 |
+| `GET /api/v1/tasks/:id` | 195 | 123 ms | 148 ms | 211 ms | 0 |
+| `POST /api/v1/tasks` | 50 | 492 ms | 621 ms | 768 ms | 0 |
+
+Against the live Render free instance (Neon database), at 1 request per second to stay under the
+rate limit: p50 59 ms and p99 127 ms for listing tasks, p50 88 ms and p99 463 ms for one task.
+
 ## 🏗️ Architecture
 
 ### Project Structure
