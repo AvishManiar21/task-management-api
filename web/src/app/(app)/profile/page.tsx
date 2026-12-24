@@ -26,44 +26,44 @@ export default function ProfilePage() {
   ];
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight">Profile</h1>
-
-      <section aria-labelledby="who" className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
-        <div className="flex items-center gap-4">
-          <Avatar user={me} size="h-14 w-14 text-lg" />
-          <div className="min-w-0">
-            <h2 id="who" className="truncate text-lg font-semibold">
-              {me.name || me.displayName || me.email}
-            </h2>
-            <p className="truncate text-sm text-slate-600">{me.email}</p>
-          </div>
+    <div className="mx-auto max-w-3xl">
+      <header className="flex animate-rise items-center gap-5">
+        <Avatar user={me} size="h-16 w-16 text-xl" />
+        <div className="min-w-0">
+          <p className="font-mono text-[11px] uppercase tracking-wider text-slate-500">Profile</p>
+          <h1 className="mt-1 truncate text-3xl font-semibold tracking-[-0.025em]">{me.name || me.displayName || me.email}</h1>
         </div>
-        <dl className="mt-6 grid gap-4 sm:grid-cols-2">
+      </header>
+
+      <section aria-labelledby="details" className="mt-10 animate-rise [animation-delay:80ms]">
+        <h2 id="details" className="border-b border-slate-300 pb-2 font-mono text-[11px] font-medium uppercase tracking-wider text-slate-500">
+          Account
+        </h2>
+        <dl className="divide-y divide-slate-200">
           {rows.map(([label, value]) => (
-            <div key={label}>
-              <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</dt>
-              <dd className="mt-1 break-all text-sm text-slate-900">{value}</dd>
+            <div key={label} className="grid gap-1 py-3 sm:grid-cols-[10rem_1fr]">
+              <dt className="text-sm text-slate-500">{label}</dt>
+              <dd className="break-all text-sm text-ink">{value}</dd>
             </div>
           ))}
         </dl>
       </section>
 
-      <section aria-labelledby="roles" className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
-        <h2 id="roles" className="text-base font-semibold">
+      <section aria-labelledby="roles" className="mt-10 animate-rise [animation-delay:160ms]">
+        <h2 id="roles" className="border-b border-slate-300 pb-2 font-mono text-[11px] font-medium uppercase tracking-wider text-slate-500">
           Roles
         </h2>
         {roles === null ? (
-          <div className="mt-3">
+          <div className="mt-4">
             <Alert tone="warning">Your roles could not be loaded. The API still enforces them on every request.</Alert>
           </div>
         ) : roles.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-600">No roles assigned.</p>
+          <p className="mt-4 text-sm text-slate-600">No roles assigned.</p>
         ) : (
-          <ul className="mt-4 space-y-3">
+          <ul className="divide-y divide-slate-200">
             {roles.map((role) => (
-              <li key={role} className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
-                <span className="w-fit rounded-md bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700 ring-1 ring-inset ring-brand-100">{role}</span>
+              <li key={role} className="grid gap-1 py-3 sm:grid-cols-[10rem_1fr] sm:items-baseline">
+                <span className="font-mono text-xs font-medium text-ink">{role}</span>
                 <span className="text-sm text-slate-600">{ROLE_HELP[role] ?? 'Custom role.'}</span>
               </li>
             ))}

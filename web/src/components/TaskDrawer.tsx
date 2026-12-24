@@ -122,11 +122,14 @@ export function TaskDrawer({ task, api, workflows, users, viewer, userById, onCh
         <section aria-labelledby="task-title" className="space-y-4">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">{stateName(task.currentStateId, workflows)}</span>
+              <span className="rounded border border-slate-300 px-1.5 py-0.5 font-mono text-[11px] font-medium uppercase tracking-wide text-slate-700">
+                {stateName(task.currentStateId, workflows).replace(/_/g, ' ')}
+              </span>
               <PriorityBadge priority={task.priority} />
-              {task.isOverdue && <span className="rounded-md bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 ring-1 ring-inset ring-red-200">Overdue</span>}
+              {task.isOverdue && <span className="font-mono text-[11px] font-medium uppercase tracking-wide text-red-700">Overdue</span>}
+              <span className="tabular ml-auto font-mono text-[11px] text-slate-500">v{task.version}</span>
             </div>
-            <h3 id="task-title" className="mt-3 text-xl font-semibold text-slate-900">
+            <h3 id="task-title" className="mt-4 text-2xl font-semibold leading-tight tracking-[-0.02em] text-ink">
               {task.title}
             </h3>
             {task.description ? (
@@ -135,9 +138,9 @@ export function TaskDrawer({ task, api, workflows, users, viewer, userById, onCh
               <p className="mt-2 text-sm italic text-slate-400">No description</p>
             )}
           </div>
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl bg-slate-50 p-4 text-sm">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-4 border-y border-slate-200 py-4 text-sm">
             <div>
-              <dt className="text-xs text-slate-500">Assignee</dt>
+              <dt className="font-mono text-[11px] uppercase tracking-wider text-slate-500">Assignee</dt>
               <dd className="mt-1 flex items-center gap-2">
                 {task.assigneeId ? (
                   <>
@@ -150,18 +153,18 @@ export function TaskDrawer({ task, api, workflows, users, viewer, userById, onCh
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">Created by</dt>
+              <dt className="font-mono text-[11px] uppercase tracking-wider text-slate-500">Created by</dt>
               <dd className="mt-1 flex items-center gap-2">
                 <Avatar user={creator} />
                 {task.creatorId === viewer.id ? 'You' : nameOf(creator, 'Someone')}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">Due</dt>
+              <dt className="font-mono text-[11px] uppercase tracking-wider text-slate-500">Due</dt>
               <dd className="mt-1">{task.dueDate ? formatDate(task.dueDate) : '—'}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">Updated</dt>
+              <dt className="font-mono text-[11px] uppercase tracking-wider text-slate-500">Updated</dt>
               <dd className="mt-1">{formatDateTime(task.updatedAt)}</dd>
             </div>
           </dl>
@@ -178,8 +181,8 @@ export function TaskDrawer({ task, api, workflows, users, viewer, userById, onCh
       )}
 
       {mayEdit && !editing && (
-        <section aria-labelledby="move-heading" className="space-y-3 border-t border-slate-200 pt-5">
-          <h3 id="move-heading" className="text-sm font-semibold text-slate-900">
+        <section aria-labelledby="move-heading" className="animate-rise space-y-3 border-t border-slate-200 pt-5">
+          <h3 id="move-heading" className="font-mono text-[11px] font-medium uppercase tracking-wider text-slate-500">
             Move to another state
           </h3>
           {targets.length === 0 ? (
@@ -215,12 +218,12 @@ export function TaskDrawer({ task, api, workflows, users, viewer, userById, onCh
       )}
 
       {mayDelete && !editing && (
-        <section aria-labelledby="danger-heading" className="space-y-3 border-t border-slate-200 pt-5">
-          <h3 id="danger-heading" className="text-sm font-semibold text-slate-900">
+        <section aria-labelledby="danger-heading" className="animate-rise space-y-3 border-t border-slate-200 pt-5">
+          <h3 id="danger-heading" className="font-mono text-[11px] font-medium uppercase tracking-wider text-slate-500">
             Delete
           </h3>
           {confirmDelete ? (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex animate-rise flex-wrap items-center gap-2">
               <span className="text-sm text-slate-700">Delete this task?</span>
               <Button variant="danger" onClick={remove} loading={deleting}>
                 Yes, delete
@@ -230,7 +233,7 @@ export function TaskDrawer({ task, api, workflows, users, viewer, userById, onCh
               </Button>
             </div>
           ) : (
-            <Button variant="secondary" className="text-red-700" onClick={() => setConfirmDelete(true)}>
+            <Button variant="secondary" className="text-red-800 hover:ring-red-300" onClick={() => setConfirmDelete(true)}>
               Delete task
             </Button>
           )}

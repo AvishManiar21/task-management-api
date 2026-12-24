@@ -1,14 +1,22 @@
 import Link from 'next/link';
 
+/** Three stacked bars, the middle one shifted right: a card moving to the next column. */
+export function LogoMark({ className = 'h-7 w-7' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 28 28" className={className} aria-hidden="true">
+      <rect width="28" height="28" rx="6" className="fill-ink" />
+      <rect x="6" y="7" width="10" height="3" rx="1.5" className="fill-paper" />
+      <rect x="12" y="12.5" width="10" height="3" rx="1.5" className="fill-brand-500" />
+      <rect x="6" y="18" width="10" height="3" rx="1.5" className="fill-paper" />
+    </svg>
+  );
+}
+
 export function Logo({ href = '/' }: { href?: string }) {
   return (
-    <Link href={href} className="inline-flex items-center gap-2 rounded-md font-semibold text-slate-900">
-      <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-600 text-white shadow-sm" aria-hidden="true">
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M4 6h5M4 12h5M4 18h5M13 6l2 2 4-4M13 12l2 2 4-4M13 18h6" />
-        </svg>
-      </span>
-      TaskFlow
+    <Link href={href} className="inline-flex items-center gap-2.5 rounded-md font-semibold tracking-tight text-ink">
+      <LogoMark />
+      <span>TaskFlow</span>
     </Link>
   );
 }

@@ -98,7 +98,7 @@ export function RequireSession({ children }: { children: ReactNode }) {
 
   const signOut = () => logout({ logoutParams: { returnTo: window.location.origin } });
 
-  if (isLoading) return <Centered><Spinner className="h-8 w-8 text-brand-600" label="Loading" /></Centered>;
+  if (isLoading) return <Centered><Spinner className="h-7 w-7 text-ink" label="Loading" /></Centered>;
 
   if (authError) {
     return (
@@ -113,12 +113,12 @@ export function RequireSession({ children }: { children: ReactNode }) {
   if (!isAuthenticated) {
     return (
       <Centered>
-        <div className="mx-auto max-w-md rounded-2xl bg-white p-8 text-center shadow-sm ring-1 ring-slate-200">
-          <h1 className="text-lg font-semibold">Log in to see your board</h1>
+        <div className="mx-auto max-w-md animate-rise rounded-lg border border-slate-300 bg-white p-8 text-center">
+          <h1 className="text-lg font-semibold tracking-tight">Log in to see your board</h1>
           <p className="mt-2 text-sm text-slate-600">New here? Create an account first, then log in with the same email and password.</p>
           <div className="mt-6 flex justify-center gap-3">
             <Button onClick={() => loginWithRedirect({ appState: { returnTo: window.location.pathname } })}>Log in</Button>
-            <Link href="/signup/" className="inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50">
+            <Link href="/signup/" className="inline-flex items-center rounded-md px-3.5 py-2 text-sm font-medium text-ink underline decoration-slate-300 underline-offset-4 hover:decoration-ink">
               Sign up
             </Link>
           </div>
@@ -133,17 +133,17 @@ export function RequireSession({ children }: { children: ReactNode }) {
     const notRegistered = load.error.status === 401 || load.error.status === 404;
     return (
       <Centered>
-        <div className="mx-auto max-w-md rounded-2xl bg-white p-8 shadow-sm ring-1 ring-slate-200">
+        <div className="mx-auto max-w-md animate-rise rounded-lg border border-slate-300 bg-white p-8">
           {notRegistered ? (
             <>
-              <h1 className="text-lg font-semibold">Your account isn&apos;t set up in the app yet</h1>
+              <h1 className="text-lg font-semibold tracking-tight">Your account isn&apos;t set up in the app yet</h1>
               <p className="mt-2 text-sm text-slate-600">
                 You signed in, but the API has no profile for this login. Accounts must be created through this app&apos;s sign-up form. Log out, sign
                 up, then log in again with the same email.
               </p>
               <div className="mt-6 flex flex-wrap gap-3">
                 <Button onClick={signOut}>Log out</Button>
-                <Link href="/signup/" className="inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50">
+                <Link href="/signup/" className="inline-flex items-center rounded-md px-3.5 py-2 text-sm font-medium text-ink underline decoration-slate-300 underline-offset-4 hover:decoration-ink">
                   Go to sign up
                 </Link>
               </div>
@@ -173,7 +173,7 @@ export function RequireSession({ children }: { children: ReactNode }) {
     );
   }
 
-  if (!value) return <Centered><Spinner className="h-8 w-8 text-brand-600" label="Loading your profile" /></Centered>;
+  if (!value) return <Centered><Spinner className="h-7 w-7 text-ink" label="Loading your profile" /></Centered>;
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
@@ -181,7 +181,7 @@ export function RequireSession({ children }: { children: ReactNode }) {
 function Centered({ children }: { children: ReactNode }) {
   return (
     <>
-      <header className="border-b border-slate-200 bg-white">
+      <header className="border-b border-rule">
         <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6">
           <Logo />
         </div>

@@ -1,17 +1,24 @@
 import type { Priority } from '@/lib/types';
 
-const styles: Record<Priority, string> = {
-  LOW: 'bg-slate-100 text-slate-700 ring-slate-200',
-  MEDIUM: 'bg-sky-50 text-sky-700 ring-sky-200',
-  HIGH: 'bg-amber-50 text-amber-800 ring-amber-200',
-  URGENT: 'bg-red-50 text-red-700 ring-red-200',
+/** Signal strength: one to four filled bars. */
+const level: Record<Priority, number> = { LOW: 1, MEDIUM: 2, HIGH: 3, URGENT: 4 };
+const tone: Record<Priority, string> = {
+  LOW: 'text-slate-500',
+  MEDIUM: 'text-slate-700',
+  HIGH: 'text-amber-700',
+  URGENT: 'text-brand-600',
 };
 
 export const priorityLabel = (priority: Priority) => priority.charAt(0) + priority.slice(1).toLowerCase();
 
 export function PriorityBadge({ priority }: { priority: Priority }) {
   return (
-    <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${styles[priority] ?? styles.MEDIUM}`}>
+    <span className={`inline-flex shrink-0 items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-wide ${tone[priority] ?? tone.MEDIUM}`}>
+      <span className="flex items-end gap-px" aria-hidden="true">
+        {[1, 2, 3, 4].map((bar) => (
+          <span key={bar} className={`w-[3px] rounded-[1px] ${bar <= (level[priority] ?? 2) ? 'bg-current' : 'bg-slate-300'}`} style={{ height: `${3 + bar * 2}px` }} />
+        ))}
+      </span>
       {priorityLabel(priority)}
     </span>
   );
