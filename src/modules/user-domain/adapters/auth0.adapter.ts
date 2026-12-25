@@ -1,4 +1,4 @@
-import { BadGatewayException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ManagementClient } from 'auth0';
 import { ConfigService } from '@common/config/config.service';
 import { LoggerService } from '@common/infrastructure/logging/logger.service';
@@ -133,6 +133,19 @@ export class Auth0Adapter {
       // Check for known error codes
       if (error.statusCode === 409 || error.message?.includes('already exists')) {
         throw new ConflictException(`Email ${email} is already registered`);
+      }
+
+      // Auth0 checks the password against the tenant's policy (and, if enabled,
+      // a dictionary and the user's own details); report that as the user's mistake
+      const reason = String(error.message ?? '');
+      if (/Password(Strength|Dictionary|NoUserInfo|History)Error/.test(reason)) {
+        throw new BadRequestException(
+          reason.includes('Dictionary')
+            ? 'This password is too common. Choose a different one.'
+            : reason.includes('NoUserInfo')
+              ? 'The password must not contain your name or email.'
+              : 'This password is too weak. Use at least 15 characters; a short phrase works well.',
+        );
       }
 
       throw new BadGatewayException('Auth0 user creation failed');

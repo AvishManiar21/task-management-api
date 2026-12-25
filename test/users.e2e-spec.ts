@@ -41,7 +41,7 @@ describe('Users, registration and roles', () => {
       await ctx
         .http()
         .post('/api/v1/users/register')
-        .send({ email: 'extra@e2e.test', password: 'SecurePass123!', name: 'Extra Field', isAdmin: true })
+        .send({ email: 'extra@e2e.test', password: 'secure pass phrase 123', name: 'Extra Field', isAdmin: true })
         .expect(400);
       expect(ctx.auth0.createUser).not.toHaveBeenCalled();
     });
@@ -51,11 +51,11 @@ describe('Users, registration and roles', () => {
       const res = await ctx
         .http()
         .post('/api/v1/users/register')
-        .send({ email, password: 'SecurePass123!', name: 'New Person' })
+        .send({ email, password: 'secure pass phrase 123', name: 'New Person' })
         .expect(201);
       expect(res.body.email).toBe(email);
       expect(res.body).not.toHaveProperty('password');
-      expect(ctx.auth0.createUser).toHaveBeenCalledWith(email, 'SecurePass123!', 'New Person');
+      expect(ctx.auth0.createUser).toHaveBeenCalledWith(email, 'secure pass phrase 123', 'New Person');
       expect(await roleNames(res.body.id)).toEqual(['MEMBER']);
     });
 
@@ -63,7 +63,7 @@ describe('Users, registration and roles', () => {
       await ctx
         .http()
         .post('/api/v1/users/register')
-        .send({ email: USERS.alice.email, password: 'SecurePass123!', name: 'Alice Again' })
+        .send({ email: USERS.alice.email, password: 'secure pass phrase 123', name: 'Alice Again' })
         .expect(409);
       expect(ctx.auth0.createUser).not.toHaveBeenCalled();
     });

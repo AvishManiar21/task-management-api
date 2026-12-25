@@ -15,8 +15,8 @@ copy ([installation](INSTALLATION.md), [deployment](DEPLOYMENT.md)).
 ### 1. Create an account
 
 1. Open the web app and click **Create an account**.
-2. Enter your name, email and a password. The password needs at least 8 characters, with upper and
-   lower case letters, a number and a symbol; the form checks this as you type.
+2. Enter your name, email and a password. The password needs 15 to 72 characters, which is
+   the password policy of the Auth0 tenant. A short phrase is easiest. The form checks this as you type.
 3. Submit. The API creates your user record and your Auth0 login in one step, and gives you the
    **Member** role.
 

@@ -255,7 +255,7 @@ describe('Workspaces', () => {
       const registered = await ctx
         .http()
         .post('/api/v1/users/register')
-        .send({ email: `loner.${Date.now()}@e2e.test`, password: 'SecurePass123!', name: 'Lone Person' })
+        .send({ email: `loner.${Date.now()}@e2e.test`, password: 'secure pass phrase 123', name: 'Lone Person' })
         .expect(201);
       const sub = (await ctx.auth0.createUser.mock.results.at(-1)!.value).user_id;
       const token = await ctx.idp.mint(sub);
@@ -285,7 +285,7 @@ describe('Workspaces', () => {
       const registered = await ctx
         .http()
         .post('/api/v1/users/register')
-        .send({ email: `solo.${Date.now()}@e2e.test`, password: 'SecurePass123!', name: 'Solo Person' })
+        .send({ email: `solo.${Date.now()}@e2e.test`, password: 'secure pass phrase 123', name: 'Solo Person' })
         .expect(201);
       const sub = ctx.auth0.createUser.mock.results.at(-1)!.value;
       const token = await ctx.idp.mint((await sub).user_id);

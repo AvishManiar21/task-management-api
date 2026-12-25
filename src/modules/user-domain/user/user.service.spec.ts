@@ -105,7 +105,7 @@ describe('UserService', () => {
   });
 
   describe('registerUser', () => {
-    const dto: RegisterUserDto = { email: 'new@example.com', password: 'SecurePass123!', name: 'New User' };
+    const dto: RegisterUserDto = { email: 'new@example.com', password: 'secure pass phrase 123', name: 'New User' };
 
     it('creates the Auth0 user, the local user and a MEMBER role', async () => {
       userRepo.findByEmail.mockResolvedValue(null);

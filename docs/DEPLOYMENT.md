@@ -186,8 +186,8 @@ curl -i $API/api/v1/tasks    # 401, auth is enforced
 ```
 
 Then in a browser:
-1. Open the web app and click **Create an account**. The password needs at least 8 characters, with
-   upper and lower case letters, a number and a symbol.
+1. Open the web app and click **Create an account**. The password needs at least 15 characters
+   (Auth0's password policy); a short phrase works well.
 2. Log in with the new account. You should land on the board.
 3. Create a task, move it to IN_PROGRESS, then delete it.
 
