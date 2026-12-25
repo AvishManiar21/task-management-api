@@ -84,7 +84,7 @@ describe('UserController', () => {
       // Arrange
       const dto: RegisterUserDto = {
         email: 'newuser@example.com',
-        password: 'SecurePass123!',
+        password: 'secure pass phrase 123',
         name: 'New User',
       };
       const user = createMockUser({ email: dto.email, name: dto.name });
