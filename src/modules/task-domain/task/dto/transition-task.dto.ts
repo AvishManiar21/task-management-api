@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, IsOptional, IsUUID, IsInt, Min } from 'class-validator';
+import { IsString, IsOptional, IsUUID, IsInt, Min, MaxLength } from 'class-validator';
 
 /**
  * DTO for transitioning a task to a new workflow state
@@ -19,6 +19,7 @@ export class TransitionTaskDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
   comment?: string;
 
   @ApiProperty({

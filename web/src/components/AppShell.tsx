@@ -10,6 +10,7 @@ import { RequireSession, useSession } from './Session';
 const NAV = [
   { href: '/dashboard/', label: 'Board' },
   { href: '/team/', label: 'Team' },
+  { href: '/activity/', label: 'Activity' },
   { href: '/notifications/', label: 'Notifications' },
   { href: '/profile/', label: 'Profile' },
 ];

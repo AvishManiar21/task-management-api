@@ -560,6 +560,7 @@ export class TaskService {
       oldStateId,
       transitionDto.toStateId,
       userId,
+      transitionDto.comment?.trim() ? { comment: transitionDto.comment.trim() } : undefined,
     );
 
     this.logger.log(`Task transitioned: ${savedTask.id}`);
@@ -731,6 +732,7 @@ export class TaskService {
     oldValue: any,
     newValue: any,
     userId: string,
+    metadata?: Record<string, unknown>,
   ): Promise<void> {
     const history = this.taskHistoryRepository.create({
       taskId,
@@ -739,6 +741,7 @@ export class TaskService {
       oldValue: oldValue !== null && oldValue !== undefined ? { value: oldValue } : null,
       newValue: newValue !== null && newValue !== undefined ? { value: newValue } : null,
       changedBy: userId,
+      ...(metadata ? { metadata } : {}),
     });
 
     await this.taskHistoryRepository.save(history);

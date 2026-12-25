@@ -59,6 +59,17 @@ export default function DashboardPage() {
     void load();
   }, [load]);
 
+  // A link such as /dashboard/?task=<id> (from the activity feed) opens that task once loaded
+  useEffect(() => {
+    if (status !== 'ready') return;
+    const params = new URLSearchParams(window.location.search);
+    const linked = params.get('task');
+    if (!linked) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- open the linked task after the board loads
+    if (tasks.some((t) => t.id === linked)) setOpenId(linked);
+  }, [status, tasks]);
+
   // Cards rise in one after another on first load only; later moves glide instead.
   const [intro, setIntro] = useState(true);
   useEffect(() => {

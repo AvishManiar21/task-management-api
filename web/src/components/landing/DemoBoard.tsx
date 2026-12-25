@@ -275,8 +275,11 @@ export function DemoBoard() {
           >
             Simulate a teammate&apos;s edit
           </button>
-          <button type="button" onClick={mode === 'yours' ? play : reset} className="rounded px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100">
-            {mode === 'yours' ? 'Replay' : 'Reset'}
+          <button type="button" onClick={play} className="rounded px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100">
+            Replay
+          </button>
+          <button type="button" onClick={reset} className="rounded px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100">
+            Reset
           </button>
         </div>
       </div>
