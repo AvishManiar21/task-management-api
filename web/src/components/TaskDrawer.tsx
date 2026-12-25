@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ApiError, type ApiClient } from '@/lib/api';
 import { nextStates, stateName } from '@/lib/board';
 import { formatDate, formatDateTime } from '@/lib/dates';
 import { canDeleteTask, canEditTask, type Viewer } from '@/lib/permissions';
-import type { Task, User, Workflow } from '@/lib/types';
+import type { ActivityEntry, Task, User, Workflow } from '@/lib/types';
+import { ActivityList } from './ActivityList';
 import { Avatar } from './TaskCard';
 import { TaskForm, type TaskFormValues } from './TaskForm';
 import { Alert } from './ui/Alert';
@@ -35,6 +36,25 @@ export function TaskDrawer({ task, api, workflows, users, viewer, userById, onCh
   const [moving, setMoving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [history, setHistory] = useState<ActivityEntry[] | null>(null);
+  const [historyFailed, setHistoryFailed] = useState(false);
+  const [showAllHistory, setShowAllHistory] = useState(false);
+
+  // Reload the timeline whenever the task changes (each change bumps its version)
+  useEffect(() => {
+    let live = true;
+    api
+      .taskHistory(task.id)
+      .then((entries) => {
+        if (!live) return;
+        setHistory(entries);
+        setHistoryFailed(false);
+      })
+      .catch(() => live && setHistoryFailed(true));
+    return () => {
+      live = false;
+    };
+  }, [api, task.id, task.version]);
 
   const teamOf = (id: string) => {
     const user = userById(id);
@@ -212,6 +232,31 @@ export function TaskDrawer({ task, api, workflows, users, viewer, userById, onCh
               <Button onClick={move} loading={moving} disabled={!target || (transition?.requiresComment && !comment.trim())}>
                 Move task
               </Button>
+            </>
+          )}
+        </section>
+      )}
+
+      {!editing && (
+        <section aria-labelledby="history-heading" className="space-y-3 border-t border-slate-200 pt-5">
+          <h3 id="history-heading" className="font-mono text-[11px] font-medium uppercase tracking-wider text-slate-500">
+            History
+          </h3>
+          {historyFailed ? (
+            <p className="text-sm text-slate-500">The history could not be loaded.</p>
+          ) : history === null ? (
+            <div className="space-y-2" aria-hidden>
+              <div className="h-4 w-3/4 animate-pulse rounded bg-slate-100" />
+              <div className="h-4 w-1/2 animate-pulse rounded bg-slate-100" />
+            </div>
+          ) : (
+            <>
+              <ActivityList entries={showAllHistory ? history : history.slice(0, 5)} />
+              {history.length > 5 && (
+                <Button variant="ghost" onClick={() => setShowAllHistory((v) => !v)}>
+                  {showAllHistory ? 'Show fewer' : `Show all ${history.length} changes`}
+                </Button>
+              )}
             </>
           )}
         </section>

@@ -1,5 +1,7 @@
 import { config } from './config';
 import type {
+  ActivityEntry,
+  ActivityPage,
   CreateTaskInput,
   Notification,
   NotificationList,
@@ -169,6 +171,9 @@ export function createApiClient({ baseUrl = config.apiUrl, getToken, fetchImpl }
       request<unknown>('PATCH', `/workspaces/${id}/members/${userId}`, { body: { role } }),
     removeMember: (id: string, userId: string) => request<void>('DELETE', `/workspaces/${id}/members/${userId}`),
     listWorkspaceInvites: (id: string) => request<WorkspaceInvite[]>('GET', `/workspaces/${id}/invites`),
+    taskHistory: (id: string) => request<ActivityEntry[]>('GET', `/tasks/${id}/history`),
+    workspaceActivity: (id: string, query: { before?: string; since?: string; limit?: number } = {}) =>
+      request<ActivityPage>('GET', `/workspaces/${id}/activity`, { query }),
     createInvite: (id: string, email: string, role: WorkspaceRole) =>
       request<CreatedInvite>('POST', `/workspaces/${id}/invites`, { body: { email, role } }),
     revokeInvite: (id: string, inviteId: string) => request<void>('DELETE', `/workspaces/${id}/invites/${inviteId}`),

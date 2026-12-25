@@ -166,3 +166,23 @@ export interface InvitePreview extends WorkspaceInvite {
   status: 'pending' | 'accepted' | 'revoked' | 'expired';
   forYou: boolean;
 }
+
+export type ActivityType = 'created' | 'updated' | 'moved' | 'deleted';
+
+/** One change in a task's history: who did what, when, and why. */
+export interface ActivityEntry {
+  id: string;
+  type: ActivityType;
+  field: string | null;
+  from: string | number | null;
+  to: string | number | null;
+  comment: string | null;
+  actor: { id: string; name: string | null };
+  at: string;
+  task: { id: string; title: string; deleted: boolean };
+}
+
+export interface ActivityPage {
+  entries: ActivityEntry[];
+  nextBefore: string | null;
+}

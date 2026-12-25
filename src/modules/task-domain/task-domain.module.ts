@@ -12,6 +12,9 @@ import { TaskDependency } from './dependency/task-dependency.entity';
 import { Comment } from './comment/comment.entity';
 import { Attachment } from './attachment/attachment.entity';
 import { TaskHistory } from './history/task-history.entity';
+import { User } from '../user-domain/user/user.entity';
+import { TaskActivityService } from './history/task-activity.service';
+import { TaskActivityController } from './history/task-activity.controller';
 
 // Services
 import { TaskService } from './task/services/task.service';
@@ -55,15 +58,18 @@ import { WorkflowController } from './workflow/controllers/workflow.controller';
       Comment,
       Attachment,
       TaskHistory,
+      User, // names in the activity timeline
     ]),
   ],
   controllers: [
     TaskController,
     WorkflowController,
+    TaskActivityController,
   ],
   providers: [
     TaskService,
     WorkflowService,
+    TaskActivityService,
   ],
   exports: [
     TaskService,

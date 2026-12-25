@@ -78,7 +78,15 @@ export function SignupForm({ register, onRegistered, slowMessage = 'Waking up th
         id="signup-password"
         label="Password"
         error={errors.password}
-        hint={remaining.length ? `Still needs ${remaining.join(', ')}.` : values.password ? 'Looks good.' : 'At least 8 characters with upper and lower case, a number and one of @$!%*?&.'}
+        hint={
+          remaining.length ? (
+            `Still needs ${remaining.join(', ')}.`
+          ) : values.password ? (
+            <span className="font-medium text-emerald-700">Looks good.</span>
+          ) : (
+            'At least 8 characters with upper and lower case, a number and one of @$!%*?&.'
+          )
+        }
       >
         {(aria) => (
           <Input {...aria} name="password" type="password" autoComplete="new-password" value={values.password} onChange={update('password')} />
