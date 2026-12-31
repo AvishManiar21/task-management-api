@@ -4,15 +4,17 @@ export type FieldErrors<T> = Partial<Record<keyof T, string>>;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Same rule the API applies: upper, lower, digit and one of @$!%*?&, at least 8 characters. */
+/** The sign-in provider's rule, which the API also applies: 15 to 72 characters, nothing else. */
+export const PASSWORD_MIN = 15;
+export const PASSWORD_MAX = 72;
+
 export function passwordProblems(password: string): string[] {
-  const problems: string[] = [];
-  if (password.length < 8) problems.push('at least 8 characters');
-  if (!/[A-Z]/.test(password)) problems.push('an uppercase letter');
-  if (!/[a-z]/.test(password)) problems.push('a lowercase letter');
-  if (!/\d/.test(password)) problems.push('a number');
-  if (!/[@$!%*?&]/.test(password)) problems.push('a special character (@$!%*?&)');
-  return problems;
+  if (password.length < PASSWORD_MIN) {
+    const missing = PASSWORD_MIN - password.length;
+    return [`${missing} more character${missing === 1 ? '' : 's'} (${password.length}/${PASSWORD_MIN})`];
+  }
+  if (password.length > PASSWORD_MAX) return [`no more than ${PASSWORD_MAX} characters`];
+  return [];
 }
 
 export function validateRegistration(input: RegisterInput & { confirm: string }): FieldErrors<RegisterInput & { confirm: string }> {

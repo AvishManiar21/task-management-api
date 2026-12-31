@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { ApiError, type ApiClient } from '@/lib/api';
 import type { User } from '@/lib/types';
-import { passwordProblems, validateRegistration, type FieldErrors } from '@/lib/validation';
+import { PASSWORD_MIN, passwordProblems, validateRegistration, type FieldErrors } from '@/lib/validation';
 import { Alert } from './ui/Alert';
 import { Button } from './ui/Button';
 import { Field, Input } from './ui/Field';
@@ -49,6 +49,8 @@ export function SignupForm({ register, onRegistered, slowMessage = 'Waking up th
     } catch (err) {
       if (err instanceof ApiError && err.kind === 'conflict') {
         setErrors({ email: 'An account with this email already exists. Try logging in instead.' });
+      } else if (err instanceof ApiError && err.status === 400 && /password/i.test(err.message)) {
+        setErrors({ password: err.message });
       } else {
         setSubmitError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
       }
@@ -80,11 +82,11 @@ export function SignupForm({ register, onRegistered, slowMessage = 'Waking up th
         error={errors.password}
         hint={
           remaining.length ? (
-            `Still needs ${remaining.join(', ')}.`
+            `Needs ${remaining.join(', ')}.`
           ) : values.password ? (
             <span className="font-medium text-emerald-700">Looks good.</span>
           ) : (
-            'At least 8 characters with upper and lower case, a number and one of @$!%*?&.'
+            `At least ${PASSWORD_MIN} characters. A short phrase is easiest, such as a few words with spaces.`
           )
         }
       >

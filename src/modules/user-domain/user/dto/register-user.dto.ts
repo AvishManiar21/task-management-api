@@ -8,7 +8,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
  *
  * Validation Rules:
  * - Email: Valid email format, required
- * - Password: Min 8 characters, required
+ * - Password: 15 to 72 characters, the Auth0 tenant's policy
  * - Name: 2-100 characters, required
  * - Timezone: Valid IANA timezone, optional (default: UTC)
  * - Language: ISO 639-1 code, optional (default: en)
@@ -24,15 +24,13 @@ export class RegisterUserDto {
   email: string;
 
   @ApiProperty({
-    description: 'User password (min 8 characters, must contain uppercase, lowercase, number, and special character)',
-    example: 'SecurePass123!',
+    description: 'User password, 15 to 72 characters (the Auth0 password policy). A short phrase works well.',
+    example: 'four words make a password',
     minLength: 8,
   })
   @IsString()
-  @MinLength(8, { message: 'Password must be at least 8 characters' })
-  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]/, {
-    message: 'Password must contain uppercase, lowercase, number, and special character',
-  })
+  @MinLength(15, { message: 'Password must be at least 15 characters' })
+  @MaxLength(72, { message: 'Password must be 72 characters or fewer' })
   password: string;
 
   @ApiProperty({

@@ -34,10 +34,10 @@ describe('SignupForm', () => {
     const user = userEvent.setup();
     render(<SignupForm register={register} onRegistered={onRegistered} />);
 
-    await fill(user, { name: 'Ada Lovelace', email: 'ada@example.com', password: 'Engine!1843', confirm: 'Engine!1843' });
+    await fill(user, { name: 'Ada Lovelace', email: 'ada@example.com', password: 'analytical engine 1843', confirm: 'analytical engine 1843' });
     await user.click(screen.getByRole('button', { name: 'Create account' }));
 
-    expect(register).toHaveBeenCalledWith({ name: 'Ada Lovelace', email: 'ada@example.com', password: 'Engine!1843' });
+    expect(register).toHaveBeenCalledWith({ name: 'Ada Lovelace', email: 'ada@example.com', password: 'analytical engine 1843' });
     expect(onRegistered).toHaveBeenCalledWith({ id: 'u1', email: 'ada@example.com' }, 'ada@example.com');
   });
 
@@ -46,9 +46,32 @@ describe('SignupForm', () => {
     const user = userEvent.setup();
     render(<SignupForm register={register} onRegistered={vi.fn()} />);
 
-    await fill(user, { name: 'Ada Lovelace', email: 'ada@example.com', password: 'Engine!1843', confirm: 'Engine!1843' });
+    await fill(user, { name: 'Ada Lovelace', email: 'ada@example.com', password: 'analytical engine 1843', confirm: 'analytical engine 1843' });
     await user.click(screen.getByRole('button', { name: 'Create account' }));
 
     expect(await screen.findByText(/already exists/i)).toBeTruthy();
+  });
+
+  it('asks for 15 characters, so a short password with symbols is not accepted', async () => {
+    const register = vi.fn();
+    const user = userEvent.setup();
+    render(<SignupForm register={register} onRegistered={vi.fn()} />);
+
+    await fill(user, { name: 'Ada Lovelace', email: 'ada@example.com', password: 'Tejas@12345', confirm: 'Tejas@12345' });
+    expect(screen.getByText('Needs 4 more characters (11/15).')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(register).not.toHaveBeenCalled();
+  });
+
+  it('shows a password the server rejects under the password field', async () => {
+    const register = vi.fn().mockRejectedValue(new ApiError(400, 'validation', 'This password is too common. Choose a different one.'));
+    const user = userEvent.setup();
+    render(<SignupForm register={register} onRegistered={vi.fn()} />);
+
+    await fill(user, { name: 'Ada Lovelace', email: 'ada@example.com', password: 'password password', confirm: 'password password' });
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+
+    expect(await screen.findByText('This password is too common. Choose a different one.')).toBeTruthy();
+    expect(screen.getByLabelText('Password').getAttribute('aria-invalid')).toBe('true');
   });
 });
